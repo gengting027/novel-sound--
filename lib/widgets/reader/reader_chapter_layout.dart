@@ -3,7 +3,6 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:material_ui/material_ui.dart';
 
-import '../../services/app_locale_service.dart';
 import '../../services/chapter_text_formatter.dart';
 import '../../services/chapter_cache_store.dart';
 import '../../services/reader_preferences.dart';
@@ -1204,7 +1203,7 @@ class ReaderChapterLayout {
       textAlign: block.align,
       textDirection: TextDirection.ltr,
       textScaler: spec.textScaler,
-      locale: AppLocaleService.instance.effectiveLocale,
+      locale: const Locale('zh', 'CN'),
     );
     if (!title && block.isProse) {
       painter.setPlaceholderDimensions([
@@ -1442,7 +1441,7 @@ class ReaderChapterLayout {
       textAlign: align,
       textDirection: TextDirection.ltr,
       textScaler: spec.textScaler,
-      locale: AppLocaleService.instance.effectiveLocale,
+      locale: const Locale('zh', 'CN'),
     );
     try {
       if (!title) {
@@ -1770,7 +1769,7 @@ class _ReaderVerticalGlyphPainter extends CustomPainter {
         text: TextSpan(text: grapheme, style: style),
         textDirection: TextDirection.ltr,
         textScaler: spec.textScaler,
-        locale: AppLocaleService.instance.effectiveLocale,
+        locale: const Locale('zh', 'CN'),
         maxLines: 1,
       )..layout();
       return painter;
@@ -1973,7 +1972,7 @@ class ReaderBlockText extends StatelessWidget {
           textAlign: TextAlign.start,
           textScaler: spec.textScaler,
           textDirection: TextDirection.ltr,
-          locale: AppLocaleService.instance.effectiveLocale,
+          locale: const Locale('zh', 'CN'),
           softWrap: true,
         ),
       );
@@ -2006,7 +2005,7 @@ class ReaderBlockText extends StatelessWidget {
                       textAlign: spec.titleAlign,
                       textDirection: TextDirection.ltr,
                       textScaler: spec.textScaler,
-                      locale: AppLocaleService.instance.effectiveLocale,
+                      locale: const Locale('zh', 'CN'),
                     ),
                   ),
               ],
@@ -2024,7 +2023,7 @@ class ReaderBlockText extends StatelessWidget {
         textAlign: block.align,
         textScaler: spec.textScaler,
         textDirection: TextDirection.ltr,
-        locale: AppLocaleService.instance.effectiveLocale,
+        locale: const Locale('zh', 'CN'),
         semanticsLabel: block.text,
       ),
     );
