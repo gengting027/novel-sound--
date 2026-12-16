@@ -30,7 +30,6 @@ class AiTaskResult {
     this.budgetMessage,
     this.rawResponse,
     this.usage = const AiUsage(),
-    this.fromCache = false,
   });
 
   final bool ok;
@@ -43,9 +42,6 @@ class AiTaskResult {
   final int requestCount;
   final bool needsBudgetConfirmation;
   final String? budgetMessage;
-
-  /// 直接命中正式缓存，没有发起新的模型请求。
-  final bool fromCache;
 
   /// Actual model content and provider usage of the final HTTP attempt.
   /// Unknown usage stays unknown; estimated progress never enters this result.
@@ -140,7 +136,6 @@ class AiCoordinator {
           runId: cachedFormal.activeRunId,
           snapshot: snapshot,
           formal: cachedFormal,
-          fromCache: true,
         );
       }
     }
