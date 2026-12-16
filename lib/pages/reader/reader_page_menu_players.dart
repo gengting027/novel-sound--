@@ -194,7 +194,7 @@ extension _ReaderPageMenuPlayers on _ReaderPageState {
     try {
       final tones = await ApiClient.instance.withCancellation(
         request,
-        () => ApiClient.instance.bookTones(_shelfEntry.id),
+        () => ApiClient.instance.bookTones(widget.bookId),
       );
       if (mounted && !request.isCancelled) {
         _setState(() => _readerTones = tones);
