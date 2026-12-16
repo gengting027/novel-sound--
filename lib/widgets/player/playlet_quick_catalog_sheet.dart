@@ -13,7 +13,6 @@ import '../../services/series_detail_cache.dart';
 import '../../services/library_store.dart';
 import '../../services/user_facing_error.dart';
 import '../../services/video_catalogue.dart';
-import '../drama_batch_download_button.dart';
 import 'related_series_sheet.dart';
 
 /// 快速选集半屏抽屉：在 Feed 流中无需跳页，快速预览剧集目录并就地选择集数或全屏观看。
@@ -25,7 +24,6 @@ class PlayletQuickCatalogSheet extends StatefulWidget {
   final void Function(int episodeIndex, List<Chapter> allEpisodes)
   onEpisodeSelected;
   final VoidCallback onFullscreen;
-  final ValueChanged<(List<Chapter>, int)>? onBatchDownload;
   final Future<SeriesDetail> Function(String)? seriesLoader;
   final ValueChanged<RelatedSeries>? onRelatedSeriesSelected;
 
@@ -36,7 +34,6 @@ class PlayletQuickCatalogSheet extends StatefulWidget {
     this.historyStore,
     required this.onEpisodeSelected,
     required this.onFullscreen,
-    this.onBatchDownload,
     this.seriesLoader,
     this.onRelatedSeriesSelected,
   });
@@ -50,7 +47,6 @@ class PlayletQuickCatalogSheet extends StatefulWidget {
     required void Function(int episodeIndex, List<Chapter> allEpisodes)
     onEpisodeSelected,
     required VoidCallback onFullscreen,
-    ValueChanged<(List<Chapter>, int)>? onBatchDownload,
     Future<SeriesDetail> Function(String)? seriesLoader,
     ValueChanged<RelatedSeries>? onRelatedSeriesSelected,
   }) {
@@ -64,7 +60,6 @@ class PlayletQuickCatalogSheet extends StatefulWidget {
         historyStore: historyStore,
         onEpisodeSelected: onEpisodeSelected,
         onFullscreen: onFullscreen,
-        onBatchDownload: onBatchDownload,
         seriesLoader: seriesLoader,
         onRelatedSeriesSelected: onRelatedSeriesSelected,
       ),
@@ -273,18 +268,6 @@ class _PlayletQuickCatalogSheetState extends State<PlayletQuickCatalogSheet> {
                     ),
                   ),
 
-                  if (widget.onBatchDownload != null &&
-                      hasDownloadableEpisodes(_episodes)) ...[
-                    const SizedBox(width: 4),
-                    DramaBatchDownloadButton(
-                      key: const ValueKey('quick-catalog-batch-download'),
-                      foregroundColor: Colors.white,
-                      onPressed: () => widget.onBatchDownload?.call((
-                        _episodes,
-                        _currentIndex,
-                      )),
-                    ),
-                  ],
                   // Fullscreen button
                   GestureDetector(
                     onTap: () {
