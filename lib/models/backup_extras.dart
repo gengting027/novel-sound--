@@ -50,7 +50,6 @@ const Set<String> portableSettingsAllowlist = {
   'reader_continuous_reading',
   'reader_scroll_chapter_mode',
   'reader_eink_refresh_interval',
-  'reader_eink_refresh_mode',
   'reader_instant_swipe_turn',
   'reader_tap_left_turns_next',
   'reader_tap_zones',
