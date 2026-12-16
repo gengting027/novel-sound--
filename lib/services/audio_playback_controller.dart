@@ -128,7 +128,6 @@ class _AudioPlaybackController extends ChangeNotifier
     autoAdvance: true,
     sleepMinutes: null,
     sleepAtChapterEnd: false,
-    skipPoints: AudioSkipPoints.none,
   ));
   Timer? _sleepTimer;
   Duration? _sleepRemaining;
@@ -1571,7 +1570,6 @@ class _AudioPlaybackController extends ChangeNotifier
       autoAdvance: _autoAdvance,
       sleepMinutes: _sleepRemaining?.inMinutes,
       sleepAtChapterEnd: _sleepAtChapterEnd,
-      skipPoints: _skipPoints,
     );
   }
 
