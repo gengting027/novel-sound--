@@ -28,20 +28,12 @@ Widget _rowDivider(HomePalette palette) => Divider(
   color: palette.line,
 );
 
-/// 任务行尾：排队和下载支持暂停/取消，暂停支持继续，失败可重试。
+/// 任务行尾：进行中给文字状态，失败给红色「失败」+ 重试，暂停给继续。
 class TaskTrailing extends StatelessWidget {
-  const TaskTrailing({
-    super.key,
-    required this.task,
-    required this.onPause,
-    required this.onRetry,
-    required this.onCancel,
-  });
+  const TaskTrailing({super.key, required this.task, required this.onRetry});
 
   final DramaDownloadTask task;
-  final VoidCallback onPause;
   final VoidCallback onRetry;
-  final VoidCallback onCancel;
 
   @override
   Widget build(BuildContext context) {
@@ -57,51 +49,16 @@ class TaskTrailing extends StatelessWidget {
             onPressed: onRetry,
             icon: Icon(LucideIcons.rotate_cw, size: 20, color: palette.ink),
           ),
-          IconButton(
-            key: ValueKey('download-cancel-${task.itemId}'),
-            tooltip: '取消下载',
-            onPressed: onCancel,
-            icon: Icon(LucideIcons.x, size: 20, color: palette.ink),
-          ),
         ],
       ),
-      DramaDownloadStatus.paused => Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          IconButton(
-            key: ValueKey('download-resume-${task.itemId}'),
-            tooltip: '继续下载',
-            onPressed: onRetry,
-            icon: Icon(LucideIcons.play, size: 20, color: palette.ink),
-          ),
-          IconButton(
-            key: ValueKey('download-cancel-${task.itemId}'),
-            tooltip: '取消下载',
-            onPressed: onCancel,
-            icon: Icon(LucideIcons.x, size: 20, color: palette.ink),
-          ),
-        ],
+      DramaDownloadStatus.paused => IconButton(
+        tooltip: '继续下载',
+        onPressed: onRetry,
+        icon: Icon(LucideIcons.play, size: 20, color: palette.ink),
       ),
-      DramaDownloadStatus.downloading || DramaDownloadStatus.waiting => Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            dramaTaskLabel(task.status),
-            style: TextStyle(fontSize: 13, color: palette.muted),
-          ),
-          IconButton(
-            key: ValueKey('download-pause-${task.itemId}'),
-            tooltip: '暂停下载',
-            onPressed: onPause,
-            icon: Icon(LucideIcons.pause, size: 20, color: palette.ink),
-          ),
-          IconButton(
-            key: ValueKey('download-cancel-${task.itemId}'),
-            tooltip: '取消下载',
-            onPressed: onCancel,
-            icon: Icon(LucideIcons.x, size: 20, color: palette.ink),
-          ),
-        ],
+      DramaDownloadStatus.downloading || DramaDownloadStatus.waiting => Text(
+        dramaTaskLabel(task.status),
+        style: TextStyle(fontSize: 13, color: palette.muted),
       ),
     };
   }
@@ -126,14 +83,10 @@ class DownloadTaskCard extends StatelessWidget {
     super.key,
     required this.task,
     required this.onRetry,
-    required this.onPause,
-    required this.onCancel,
   });
 
   final DramaDownloadTask task;
   final VoidCallback onRetry;
-  final VoidCallback onPause;
-  final VoidCallback onCancel;
 
   @override
   Widget build(BuildContext context) {
@@ -148,13 +101,7 @@ class DownloadTaskCard extends StatelessWidget {
             icon: LucideIcons.download,
             iconTile: true,
             title: task.title.isEmpty ? task.itemId : task.title,
-            subtitle: task.error,
-            trailing: TaskTrailing(
-              task: task,
-              onPause: onPause,
-              onRetry: onRetry,
-              onCancel: onCancel,
-            ),
+            trailing: TaskTrailing(task: task, onRetry: onRetry),
           ),
           if (task.progress case final progress?)
             _progressBar(palette, progress),
@@ -172,10 +119,7 @@ class CachedDramaCard extends StatefulWidget {
     required this.tasks,
     required this.onDeleteDrama,
     required this.onDeleteEpisode,
-    required this.onPlayEpisode,
     required this.onRetry,
-    required this.onPause,
-    required this.onCancel,
   });
 
   final CachedDramaSummary summary;
@@ -184,10 +128,7 @@ class CachedDramaCard extends StatefulWidget {
   final List<DramaDownloadTask> tasks;
   final VoidCallback onDeleteDrama;
   final ValueChanged<CachedEpisode> onDeleteEpisode;
-  final ValueChanged<CachedEpisode> onPlayEpisode;
   final ValueChanged<DramaDownloadTask> onRetry;
-  final ValueChanged<DramaDownloadTask> onPause;
-  final ValueChanged<DramaDownloadTask> onCancel;
 
   @override
   State<CachedDramaCard> createState() => _CachedDramaCardState();
@@ -213,7 +154,6 @@ class _CachedDramaCardState extends State<CachedDramaCard> {
     return SettingsRow(
       key: ValueKey('drama-episode-${episode.itemId}'),
       icon: LucideIcons.play,
-      onTap: () => widget.onPlayEpisode(episode),
       title:
           '${position == null ? '集号未知' : '第 ${position + 1} 集'}'
           '${episode.title.isEmpty ? '' : ' · ${episode.title}'}',
@@ -237,12 +177,9 @@ class _CachedDramaCardState extends State<CachedDramaCard> {
         SettingsRow(
           icon: LucideIcons.download,
           title: task.title,
-          subtitle: task.error,
           trailing: TaskTrailing(
             task: task,
-            onPause: () => widget.onPause(task),
             onRetry: () => widget.onRetry(task),
-            onCancel: () => widget.onCancel(task),
           ),
         ),
         if (task.progress case final progress?) _progressBar(palette, progress),
