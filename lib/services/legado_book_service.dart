@@ -771,6 +771,22 @@ class LegadoBookService {
         );
       }
 
+      // Audio sources (bookSourceType == 1) have no text body: their chapter
+      // URL is the audio stream itself, and ruleContent is usually empty.
+      // Reaching a non-empty TOC is enough to pass validation for them.
+      if (source.bookSourceType == 1) {
+        sw.stop();
+        return LegadoSourceCheckResult(
+          sourceUrl: source.bookSourceUrl,
+          ok: true,
+          elapsedMs: sw.elapsedMilliseconds,
+          stage: '全链通过',
+          message:
+              '搜索 ${books.length} 本 · 目录 ${chapters.length} 集（音频书源，正文规则可留空）',
+          checkedAtMs: now,
+        );
+      }
+
       final chContent = await content(source, detail, chapters.first);
       if (chContent.paragraphs.isEmpty) {
         return LegadoSourceCheckResult(
