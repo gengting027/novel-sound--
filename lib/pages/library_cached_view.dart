@@ -14,7 +14,6 @@ import '../widgets/shelf/shelf_kind_filter.dart';
 import '../widgets/wenku/src/dock_layout.dart';
 import 'audio_page.dart';
 import 'cached_book_reader.dart';
-import 'comic_reader_page.dart';
 import 'player_page.dart';
 
 class LibraryCachedView extends StatefulWidget {
@@ -178,7 +177,7 @@ class _LibraryCachedViewState extends State<LibraryCachedView>
     final confirmed = await showSettingsConfirmDialog(
       context: context,
       title: '清空全部离线缓存',
-      message: '删除小说、听书、短剧、漫剧和漫画缓存，包括固定下载；相关进行中的任务会停止。书架、阅读进度和导入原书会保留。',
+      message: '删除小说、听书、短剧和漫剧缓存，包括固定下载；相关进行中的任务会停止。书架、阅读进度和导入原书会保留。',
       confirmLabel: '全部清空',
       destructive: true,
     );
@@ -209,34 +208,7 @@ class _LibraryCachedViewState extends State<LibraryCachedView>
       }
       final entry = matches.first;
       final item = entry.item;
-      if (item.kind == 'manga') {
-        if (entry.cachedIds.isEmpty) {
-          _message('尚无完整缓存章节，请联网后重新下载');
-          return;
-        }
-        final startIndex = entry.chapters.indexWhere(
-          (chapter) => entry.cachedIds.contains(chapter.itemId),
-        );
-        if (startIndex < 0) {
-          _message('缓存目录已失效，请联网后重新下载');
-          return;
-        }
-        await Navigator.push<void>(
-          context,
-          MaterialPageRoute<void>(
-            builder: (_) => ComicReaderPage(
-              bookId: item.id,
-              title: item.title,
-              cover: item.cover,
-              chapters: entry.chapters,
-              startIndex: startIndex,
-              shelfItem: item,
-              downloads: widget.library.comics,
-              offlineOnly: true,
-            ),
-          ),
-        );
-      } else if (item.kind == 'book') {
+      if (item.kind == 'book') {
         final opened = await openCachedBook(
           context,
           book: CachedBook(
