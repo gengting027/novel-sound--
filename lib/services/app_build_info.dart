@@ -2,14 +2,14 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 
 abstract final class AppBuildInfo {
   // Kept in sync with pubspec.yaml by test/about_version_test.dart.
-  static const version = '1.0.207 (216)';
-  static const channel = String.fromEnvironment(
+  static const version = '1.0.207 (213)';
+  static const _channel = String.fromEnvironment(
     'FQAPP_BUILD_CHANNEL',
     defaultValue: 'local',
   );
-  static const revision = String.fromEnvironment('FQAPP_BUILD_SHA');
-  static const repository = String.fromEnvironment('FQAPP_BUILD_REPOSITORY');
+  static const _revision = String.fromEnvironment('FQAPP_BUILD_SHA');
 
+  @visibleForTesting
   static String channelLabelFor(String channel) => switch (channel) {
     'release' => '正式版',
     'preview' => '预览版',
@@ -25,6 +25,7 @@ abstract final class AppBuildInfo {
       ? revision.substring(0, 7).toLowerCase()
       : null;
 
+  @visibleForTesting
   static String formatLabel({
     required String channel,
     required String revision,
@@ -35,7 +36,7 @@ abstract final class AppBuildInfo {
     ?shortRevisionFor(revision),
   ].join(' · ');
 
-  static final channelLabel = channelLabelFor(channel);
-  static final shortRevision = shortRevisionFor(revision);
-  static final label = formatLabel(channel: channel, revision: revision);
+  static final channelLabel = channelLabelFor(_channel);
+  static final shortRevision = shortRevisionFor(_revision);
+  static final label = formatLabel(channel: _channel, revision: _revision);
 }
