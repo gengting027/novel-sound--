@@ -7,7 +7,7 @@ extension _ReaderPageIdeas on _ReaderPageState {
   Future<void> _loadIdeas(Chapter chapter, int generation) async {
     if (widget.localOnly) return;
     final loader = widget.ideasLoader;
-    if (loader == null && !_usesCore) {
+    if (loader == null && PluginManager.instance.sourceSeparationEnabled) {
       return;
     }
     if (loader == null && widget.chapterCache != null) {
@@ -224,7 +224,7 @@ extension _ReaderPageIdeas on _ReaderPageState {
   ) async {
     final version = chapter.version.isNotEmpty ? chapter.version : ideaVersion;
     return ApiClient.instance.paragraphComments(
-      _shelfEntry.id,
+      widget.bookId,
       chapter.itemId,
       itemVersion: version,
       paraIndex: paragraph.paraIndex,
@@ -248,9 +248,9 @@ extension _ReaderPageIdeas on _ReaderPageState {
         widget.chapterCache != null) {
       return null;
     }
-    if (!_usesCore || _shelfEntry.id.isEmpty) return null;
+    if (widget.bookId.isEmpty) return null;
     return (comment, cursor) => ApiClient.instance.paragraphCommentReplies(
-      _shelfEntry.id,
+      widget.bookId,
       chapter.itemId,
       comment,
       count: _preferences.commentReplyBatchCount,
