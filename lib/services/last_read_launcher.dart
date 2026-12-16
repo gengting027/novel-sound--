@@ -160,15 +160,11 @@ Future<bool> openLastReadBook(
   }
   final resolvedCache = cacheStore ?? ChapterCacheStore.instance;
   final resolvedStore = libraryStore ?? LibraryStore.instance;
-  final offlineOnly =
-      target.kind == 'manga' && !(await currentConnectivity()).online;
-  if (!context.mounted) return false;
   if (await openRecentBook(
     context,
     target,
     cache: resolvedCache,
     readerStore: resolvedStore,
-    offlineOnly: offlineOnly,
   )) {
     return true;
   }
@@ -184,7 +180,6 @@ Future<bool> openLastReadBook(
       await openCachedBook(
         context,
         book: offlineBook,
-        shelfItem: target,
         cache: resolvedCache,
         readerStore: resolvedStore,
       );
@@ -207,7 +202,7 @@ Future<bool> openLastReadBook(
     );
     return true;
   }
-  if (!PluginManager.instance.usesCore(target.source)) {
+  if (PluginManager.instance.sourceSeparationEnabled) {
     await openBookDetail(context, target, entry: BookOpenEntry.shelf);
     return true;
   }
