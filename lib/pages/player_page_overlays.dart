@@ -105,6 +105,27 @@ extension _PlayerPageOverlays on _PlayerPageState {
   /// 详情页点「继续播放/选集」只是关掉详情并切集，不叠第二个播放器。
   void _openSeriesDetail() {
     if (!widget.shortSeries || widget.bookId.isEmpty) return;
+    if (PluginManager.instance.sourceSeparationEnabled) {
+      unawaited(
+        _withPlayerOverlay(
+          () => _pauseWhileRouteOnTop(
+            () => openBookDetail(
+              context,
+              MediaItem(
+                id: widget.bookId,
+                title: _seriesTitle,
+                cover: _seriesCover,
+                author: '',
+                badge: '',
+                ep: '',
+                kind: widget.kind,
+              ),
+            ),
+          ),
+        ),
+      );
+      return;
+    }
     unawaited(
       _withPlayerOverlay(
         () => _pauseWhileRouteOnTop(
@@ -117,7 +138,6 @@ extension _PlayerPageOverlays on _PlayerPageState {
                 title: _seriesTitle,
                 cover: _seriesCover,
                 episodes: widget.eps,
-                qualities: _currentSource?.variants ?? const [],
                 startIndex: _index,
                 watchedIds: _watchedIds,
                 initialDetail: _seriesDetail,
@@ -178,6 +198,21 @@ extension _PlayerPageOverlays on _PlayerPageState {
       await _teardownPlayer();
       await saved;
       if (!mounted) return;
+      if (PluginManager.instance.sourceSeparationEnabled) {
+        await openBookDetail(
+          context,
+          MediaItem(
+            id: entry.id,
+            title: entry.title,
+            cover: entry.cover,
+            author: '',
+            badge: '',
+            ep: '',
+            kind: entry.kind,
+          ),
+        );
+        return;
+      }
       await Navigator.of(context).push<void>(
         MaterialPageRoute<void>(
           builder: (_) => SeriesDetailPage(
