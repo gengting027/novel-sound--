@@ -2862,15 +2862,6 @@ class _DramaPageState extends ConsumerState<DramaPage>
           );
         },
         onFullscreen: () => unawaited(_openPlayer(item)),
-        onBatchDownload: (selection) => DramaDownloadSheet.show(
-          context,
-          seriesId: item.seriesId ?? item.id,
-          kind: item.kind,
-          title: item.title,
-          cover: item.cover,
-          episodes: selection.$1,
-          currentIndex: selection.$2,
-        ),
         seriesLoader: widget.seriesDetailLoader,
         onRelatedSeriesSelected: (entry) => _openSeriesDetail(
           MediaItem(
