@@ -801,25 +801,21 @@ mixin _LibraryPageActions on _LibraryPageStateBase {
     final preferences = BookOpenPreferences.instance;
     await preferences.load();
     if (!mounted) return;
-    final offlineOnly =
-        item.kind == 'manga' &&
-        !(await (widget.connectivity ?? currentConnectivity)()).online;
-    if (!mounted) return;
-    if ((importedResume || preferences.shelfDirectReader.value) &&
+    if (item.source == ShelfIdentity.fanqie &&
+        (importedResume || preferences.shelfDirectReader.value) &&
         await openRecentBook(
           context,
           item,
           cache: widget.cacheStore,
           readerStore: widget.readerStore,
           directoryLoader: widget.directoryLoader,
-          offlineOnly: offlineOnly,
         )) {
       return;
     }
     if (!mounted) return;
-    if (await _openCached(item)) return;
+    if (item.source == ShelfIdentity.fanqie && await _openCached(item)) return;
     if (!mounted) return;
-    if (importedResume && PluginManager.instance.usesCore(item.source)) {
+    if (importedResume && !PluginManager.instance.sourceSeparationEnabled) {
       await Navigator.push(
         context,
         MaterialPageRoute<void>(
@@ -848,6 +844,7 @@ mixin _LibraryPageActions on _LibraryPageStateBase {
 
   /// 仅无网且来源对应的章节缓存可用时，才抢在联网详情页前面。
   Future<bool> _openCached(MediaItem item) async {
+    if (item.source != ShelfIdentity.fanqie && !isShuqiItem(item)) return false;
     final cache = widget.cacheStore ?? ChapterCacheStore.instance;
     final book = await cachedBookForOfflineOpen(
       item,
