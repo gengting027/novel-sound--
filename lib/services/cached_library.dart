@@ -7,7 +7,6 @@ import 'audio_downloader.dart';
 import 'audio_download_store.dart';
 import 'chapter_download.dart';
 import 'chapter_cache_store.dart';
-import 'comic_downloads.dart';
 import 'download_resume_store.dart';
 import 'drama_downloader.dart';
 import 'drama_download_store.dart';
@@ -37,15 +36,9 @@ class CachedContent {
   final String? toneId;
   final bool typeUnknown;
 
-  String get key => item.kind == 'manga'
-      ? '${item.kind}:${item.id}:${item.source}'
-      : '${item.kind}:${item.id}:${toneId ?? ''}';
+  String get key => '${item.kind}:${item.id}:${toneId ?? ''}';
   String get progress =>
-      '${cachedIds.length} ${isVideoKind(item.kind)
-          ? '集'
-          : item.kind == 'manga'
-          ? '话'
-          : '章'}';
+      '${cachedIds.length} ${isVideoKind(item.kind) ? '集' : '章'}';
   int get firstCachedIndex =>
       chapters.indexWhere((chapter) => cachedIds.contains(chapter.itemId));
 }
@@ -64,7 +57,6 @@ class CachedLibrary {
     HiveAudioDownloadStore? audio,
     AudioDownloader? audioDownloader,
     DramaDownloader? dramaDownloader,
-    ComicDownloads? comics,
     Map<String, String> Function()? videoKinds,
   }) : novels = novels ?? ChapterCacheStore.instance,
        videos = videos ?? HiveDramaDownloadStore.instance,
@@ -85,7 +77,6 @@ class CachedLibrary {
                    store: videos,
                    resumeStore: DownloadResumeStore.memory(),
                  )),
-       comics = comics ?? ComicDownloads.instance,
        _videoKinds = videoKinds ?? _savedVideoKinds;
 
   final ChapterCacheStore novels;
@@ -93,14 +84,12 @@ class CachedLibrary {
   final HiveAudioDownloadStore audio;
   final AudioDownloader audioDownloader;
   final DramaDownloader dramaDownloader;
-  final ComicDownloads comics;
   final Map<String, String> Function() _videoKinds;
 
   late final Listenable changes = Listenable.merge([
     novels.changes,
     videos.changes,
     audio.changes,
-    comics.inventoryChanges,
   ]);
 
   static Map<String, String> _savedVideoKinds() {
@@ -141,11 +130,6 @@ class CachedLibrary {
       entries.addAll(await _novels());
     } catch (_) {
       failedKinds.add('小说');
-    }
-    try {
-      entries.addAll(await _comics());
-    } catch (_) {
-      failedKinds.add('漫画');
     }
     try {
       entries.addAll(await _videos());
@@ -276,28 +260,6 @@ class CachedLibrary {
     return entries;
   }
 
-  Future<List<CachedContent>> _comics() async {
-    final entries = <CachedContent>[];
-    for (final summary in await comics.store.summaries()) {
-      if (summary.bytes <= 0) continue;
-      entries.add(
-        CachedContent(
-          item: summary.item,
-          chapters: summary.chapters,
-          cachedIds: summary.completed,
-          bytes: summary.bytes,
-          downloading: comics.value.any(
-            (task) =>
-                task.item.id == summary.item.id &&
-                task.item.source == summary.item.source &&
-                task.status == ComicDownloadStatus.downloading,
-          ),
-        ),
-      );
-    }
-    return entries;
-  }
-
   static List<Chapter> _withMissingChapters(
     List<Chapter> saved,
     List<Chapter> cached,
@@ -321,9 +283,6 @@ class CachedLibrary {
 
   Future<void> remove(CachedContent entry) async {
     switch (entry.item.kind) {
-      case 'manga':
-        await comics.removeBookAndWait(entry.item);
-        return;
       case 'book':
         await WholeBookDownload.cancelAndWaitForBook(entry.item.id);
         await novels.clear(bookId: entry.item.id);
@@ -349,10 +308,6 @@ class CachedLibrary {
   }
 
   Future<void> clearKind(String kind) async {
-    if (kind == 'manga') {
-      await comics.clearKindAndWait();
-      return;
-    }
     if (kind == 'book') {
       final activeBook = WholeBookDownload.active?.book.id;
       if (activeBook != null) {
@@ -425,7 +380,6 @@ class CachedLibrary {
         }
       },
     );
-    final comicClear = comics.clearAllAndWait();
-    await Future.wait([audioClear, videoClear, comicClear, novels.clear()]);
+    await Future.wait([audioClear, videoClear, novels.clear()]);
   }
 }
