@@ -29,7 +29,6 @@ import '../services/book_epub_export.dart';
 import '../services/chapter_cache_store.dart';
 import '../services/chapter_text_formatter.dart';
 import '../services/library_store.dart';
-import '../services/book_updates.dart';
 import '../services/plugin_manager.dart';
 import '../services/reader_chapter_order.dart';
 import '../services/shuqi_reader_source.dart';
@@ -234,8 +233,26 @@ class _CachedBooksPageState extends State<CachedBooksPage> {
   }
 
   Future<List<Chapter>> _loadExportDirectory(String bookId) async {
-    final identity = bookIdentityFromReaderId(bookId);
-    return loadBookDirectory(identity.id, source: identity.source);
+    if (PluginManager.instance.sourceSeparationEnabled) {
+      final plugin = PluginManager.instance.resolvePluginForItemSource(
+        'fanqie',
+      );
+      if (plugin == null || !plugin.supportsChapters) {
+        throw StateError('默认官方书源插件未启用或已卸载，无法联网获取目录，请先启用或恢复默认官方插件');
+      }
+      final list = await PluginManager.instance.chapters(plugin, bookId);
+      return list
+          .map(
+            (c) => Chapter(
+              itemId: c.chapterId,
+              title: c.title,
+              volumeName: c.volume,
+            ),
+          )
+          .toList(growable: false);
+    }
+    final volumes = await ApiClient.instance.directoryChapters(bookId);
+    return [for (final volume in volumes) ...volume];
   }
 
   Future<String> _loadExportChapter(
@@ -270,17 +287,16 @@ class _CachedBooksPageState extends State<CachedBooksPage> {
       if (widget.exportChapterLoader != null) {
         return widget.exportChapterLoader!(chapter);
       }
-      final identity = bookIdentityFromReaderId(book.id);
-      if (!PluginManager.instance.usesCore(identity.source)) {
+      if (PluginManager.instance.sourceSeparationEnabled) {
         final plugin = PluginManager.instance.resolvePluginForItemSource(
-          identity.source,
+          'fanqie',
         );
         if (plugin == null || !plugin.supportsContent) {
-          throw StateError('此章节未缓存，请检查原书源插件');
+          throw StateError('此章节未缓存，且默认官方书源插件未启用，请先启用或恢复默认官方插件');
         }
         final res = await PluginManager.instance.content(
           plugin,
-          identity.id,
+          book.id,
           chapter.itemId,
         );
         return res.paragraphs.join('\n');
