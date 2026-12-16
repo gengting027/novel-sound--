@@ -6,18 +6,24 @@ extension _ReaderBookPanel on _ReaderPageState {
       ImportedBookStore.isLocalBookId(_shelfEntry.id);
 
   bool get _canOpenReaderDetails =>
-      !_readerBookIsImported && (_usesCore || isShuqiItem(_shelfEntry));
+      !_readerBookIsImported &&
+      (_shelfEntry.source == 'fanqie' || isShuqiItem(_shelfEntry));
 
-  bool get _usesCore => PluginManager.instance.usesCore(_shelfEntry.source);
-
-  bool get _canOpenReaderAuthor => !_readerBookIsImported && _usesCore;
+  // AuthorPage uses the Fanqie author API; disabled under strict separation.
+  bool get _canOpenReaderAuthor =>
+      !_readerBookIsImported &&
+      !PluginManager.instance.sourceSeparationEnabled &&
+      _shelfEntry.source == 'fanqie';
 
   Future<BookDetail> _loadReaderBookDetail() async {
     final supplied = widget.bookDetail;
     if (supplied != null) return supplied;
     final loader = widget.bookDetailLoader;
     if (_readerBookIsImported ||
-        (loader == null && (widget.localOnly || !_usesCore))) {
+        (loader == null &&
+            (widget.localOnly ||
+                PluginManager.instance.sourceSeparationEnabled ||
+                isShuqiItem(_shelfEntry)))) {
       final book = _shelfEntry;
       return BookDetail(
         bookId: book.id,
@@ -34,7 +40,7 @@ extension _ReaderBookPanel on _ReaderPageState {
     try {
       return await (_readerBookDetailFuture ??= loader != null
           ? loader()
-          : ApiClient.instance.bookDetail(_shelfEntry.id));
+          : ApiClient().bookDetail(widget.bookId));
     } catch (_) {
       _readerBookDetailFuture = null;
       rethrow;
@@ -143,6 +149,10 @@ extension _ReaderBookPanel on _ReaderPageState {
     _setControlsVisible(false);
     _readerPanelOpen = false;
     _syncDesktopShell();
+    if (PluginManager.instance.sourceSeparationEnabled) {
+      await openBookDetail(context, _shelfEntry);
+      return;
+    }
     await Navigator.push<void>(
       context,
       MaterialPageRoute(
