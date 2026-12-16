@@ -27,22 +27,6 @@ enum ReaderAutoReadPageMode { cover, scroll }
 
 enum ReaderScrollChapterMode { replace, joined }
 
-/// 墨水屏厂商 EPD 刷新模式：
-/// - [system]：跟随系统默认刷新策略（沿用按页/滚动间隔触发刷新）
-/// - [full]：翻页按整屏刷新间隔调用厂商全刷，切章和连续滚动停止后单独清残影
-/// - [fast]：阅读时切入厂商快刷模式（如文石快速模式/A2），离开阅读页自动还原
-enum EinkRefreshMode {
-  system,
-  full,
-  fast;
-
-  String get label => switch (this) {
-    EinkRefreshMode.system => '跟随系统',
-    EinkRefreshMode.full => '全刷清残影',
-    EinkRefreshMode.fast => '快刷',
-  };
-}
-
 enum ReaderDialogueHighlightStyle { automatic, background, underline }
 
 /// Compact mode keeps one footer; detailed mode also shows book/chapter data.
@@ -216,7 +200,6 @@ class ReaderPreferences {
   static const _continuousReadingKey = 'reader_continuous_reading';
   static const _scrollChapterModeKey = 'reader_scroll_chapter_mode';
   static const _einkRefreshIntervalKey = 'reader_eink_refresh_interval';
-  static const _einkRefreshModeKey = 'reader_eink_refresh_mode';
   static const _instantSwipeTurnKey = 'reader_instant_swipe_turn';
   static const _tapLeftTurnsNextKey = 'reader_tap_left_turns_next';
   static const _tapZonesKey = 'reader_tap_zones';
@@ -336,11 +319,8 @@ class ReaderPreferences {
   final ReaderScrollChapterMode scrollChapterMode;
 
   /// 墨水屏整屏刷新间隔（页）：翻够这么多页调用一次厂商 EPD 全刷压残影。
-  /// 0 表示关闭。默认 10 页，无厂商接口时退回软件白闪。
+  /// 0 表示关闭。默认 10 页，只在设备提供海信 EPD 接口时才会真正触发。
   final int einkRefreshInterval;
-
-  /// 墨水屏厂商 EPD 刷新模式：默认跟随系统；无厂商接口时静默降级。
-  final EinkRefreshMode einkRefreshMode;
 
   /// 分页模式“滑动直翻”：滑动越过阈值直接翻页，不显示翻页过渡页面与动画。
   /// 适合墨水屏（翻页动画/残影明显）。仅分页模式生效，开启后翻页方式被强制为“无”。
@@ -434,7 +414,6 @@ class ReaderPreferences {
     this.neighborChapterPrefetchCount = 1,
     this.scrollChapterMode = ReaderScrollChapterMode.joined,
     this.einkRefreshInterval = 10,
-    this.einkRefreshMode = EinkRefreshMode.system,
     this.instantSwipeTurn = false,
     this.tapLeftTurnsNext = false,
     this.tapZones = defaultReaderTapZones,
@@ -505,7 +484,6 @@ class ReaderPreferences {
     int? neighborChapterPrefetchCount,
     ReaderScrollChapterMode? scrollChapterMode,
     int? einkRefreshInterval,
-    EinkRefreshMode? einkRefreshMode,
     bool? instantSwipeTurn,
     bool? tapLeftTurnsNext,
     List<ReaderTapZoneAction>? tapZones,
@@ -603,7 +581,6 @@ class ReaderPreferences {
           neighborChapterPrefetchCount ?? this.neighborChapterPrefetchCount,
       scrollChapterMode: scrollChapterMode ?? this.scrollChapterMode,
       einkRefreshInterval: einkRefreshInterval ?? this.einkRefreshInterval,
-      einkRefreshMode: einkRefreshMode ?? this.einkRefreshMode,
       instantSwipeTurn: instantSwipeTurn ?? this.instantSwipeTurn,
       tapLeftTurnsNext: tapLeftTurnsNext ?? this.tapLeftTurnsNext,
       tapZones: tapZones ?? this.tapZones,
@@ -689,7 +666,6 @@ class ReaderPreferences {
       neighborChapterPrefetchCount: neighborChapterPrefetchCount.clamp(0, 3),
       scrollChapterMode: scrollChapterMode,
       einkRefreshInterval: einkRefreshInterval.clamp(0, 100),
-      einkRefreshMode: einkRefreshMode,
       instantSwipeTurn: instantSwipeTurn,
       tapLeftTurnsNext: tapLeftTurnsNext,
       tapZones: ensureReaderTapZonesHaveMenu(tapZones),
@@ -749,7 +725,6 @@ class ReaderPreferences {
     'neighborChapterPrefetchCount': neighborChapterPrefetchCount,
     'scrollChapterMode': scrollChapterMode.name,
     'einkRefreshInterval': einkRefreshInterval,
-    'einkRefreshMode': einkRefreshMode.name,
     'instantSwipeTurn': instantSwipeTurn,
     'tapLeftTurnsNext': tapLeftTurnsNext,
     'tapZones': encodeReaderTapZones(tapZones),
@@ -920,11 +895,6 @@ class ReaderPreferences {
         'einkRefreshInterval',
         defaults.einkRefreshInterval.toDouble(),
       ).round(),
-      einkRefreshMode: _readerEnum(
-        EinkRefreshMode.values,
-        map['einkRefreshMode'],
-        defaults.einkRefreshMode,
-      ),
       instantSwipeTurn: map['instantSwipeTurn'] is bool
           ? map['instantSwipeTurn'] as bool
           : defaults.instantSwipeTurn,
@@ -1081,11 +1051,6 @@ class ReaderPreferences {
       ),
       einkRefreshInterval: (_number(preferences, _einkRefreshIntervalKey) ?? 10)
           .round(),
-      einkRefreshMode: _readerEnum(
-        EinkRefreshMode.values,
-        preferences.get(_einkRefreshModeKey),
-        EinkRefreshMode.system,
-      ),
       instantSwipeTurn: _boolean(preferences, _instantSwipeTurnKey) ?? false,
       tapLeftTurnsNext: _boolean(preferences, _tapLeftTurnsNextKey) ?? false,
       tapZones: _tapZones(preferences),
@@ -1206,7 +1171,6 @@ class ReaderPreferences {
         value.scrollChapterMode.name,
       ),
       preferences.setInt(_einkRefreshIntervalKey, value.einkRefreshInterval),
-      preferences.setString(_einkRefreshModeKey, value.einkRefreshMode.name),
       preferences.setBool(_instantSwipeTurnKey, value.instantSwipeTurn),
       preferences.setBool(_tapLeftTurnsNextKey, value.tapLeftTurnsNext),
       preferences.setStringList(
