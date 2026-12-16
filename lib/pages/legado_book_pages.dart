@@ -1028,13 +1028,23 @@ class _LegadoBookDetailPageState extends State<LegadoBookDetailPage> {
   }
 
   Future<void> _openChapter(int index) async {
-    await LegadoReaderBridge.openInMainReader(
-      context,
-      source: widget.source,
-      book: _book,
-      chapters: _chapters,
-      startIndex: index,
-    );
+    if (widget.source.bookSourceType == 1) {
+      await LegadoReaderBridge.openInAudioPlayer(
+        context,
+        source: widget.source,
+        book: _book,
+        chapters: _chapters,
+        startIndex: index,
+      );
+    } else {
+      await LegadoReaderBridge.openInMainReader(
+        context,
+        source: widget.source,
+        book: _book,
+        chapters: _chapters,
+        startIndex: index,
+      );
+    }
     if (mounted) {
       setState(() {
         _inShelf = LegadoReaderBridge.isInShelf(widget.source, _book);
