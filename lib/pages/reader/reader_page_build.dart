@@ -1234,10 +1234,9 @@ extension _ReaderPageBuild on _ReaderPageState {
                   bookId: widget.bookId,
                   onSwitch: () =>
                       _openListening(fromPage: true, keepControls: true),
-                  child: ReaderAudioBridge.buildClassicMenu(
-                    context,
+                  child: ReaderClassicPlaybackHost(
                     bookId: widget.bookId,
-                    builder: (hasPlayback, onToggle) => ReaderClassicControls(
+                    builder: (context, playback) => ReaderClassicControls(
                       key: const ValueKey('reader-classic-controls'),
                       menuSettings: _menuSettings,
                       onToolSelected: (tool) =>
@@ -1267,7 +1266,7 @@ extension _ReaderPageBuild on _ReaderPageState {
                       onAutoTurn: _toggleAutoTurn,
                       autoTurnActive: _autoRead.isActive,
                       onReplace: _showTextReplacement,
-                      hasPlayback: hasPlayback,
+                      playback: playback,
                       onListen:
                           !_supportsReaderListening ||
                               _loading ||
@@ -1275,10 +1274,10 @@ extension _ReaderPageBuild on _ReaderPageState {
                               _openingListening
                           ? null
                           : () {
-                              if (!hasPlayback) {
+                              if (playback == null) {
                                 unawaited(_openListening(fromPage: true));
                               } else {
-                                onToggle?.call();
+                                playback.onToggle?.call();
                               }
                             },
                       onAi: _showAiPanel,
