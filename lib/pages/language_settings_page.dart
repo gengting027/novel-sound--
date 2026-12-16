@@ -37,14 +37,6 @@ class LanguageSettingsPage extends StatelessWidget {
                     ),
                     const Divider(height: 1),
                     _LocaleOptionTile(
-                      optionKey: const ValueKey('locale-option-zh-tw'),
-                      title: currentL10n.languageTraditionalChinese,
-                      subtitle: currentL10n.languageTraditionalChineseDesc,
-                      selected: selected == AppLocalePreference.zhTW,
-                      onTap: () => _select(context, AppLocalePreference.zhTW),
-                    ),
-                    const Divider(height: 1),
-                    _LocaleOptionTile(
                       optionKey: const ValueKey('locale-option-en'),
                       title: currentL10n.languageEnglish,
                       subtitle: currentL10n.languageEnglishDesc,
