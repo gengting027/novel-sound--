@@ -19,7 +19,6 @@ class FanqieImportPreview {
   final Set<String> shelfIds;
   final bool hasShelfSource;
   final bool shelfSourceFailed;
-  final FanqieShelfCoverage? shelfCoverage;
 
   const FanqieImportPreview(
     this.records,
@@ -29,18 +28,14 @@ class FanqieImportPreview {
     this.shelfIds = const {},
     this.hasShelfSource = false,
     this.shelfSourceFailed = false,
-    this.shelfCoverage,
   });
-
-  bool get shelfWritable =>
-      !shelfSourceFailed && shelfCoverage?.incomplete != true;
 
   List<Map<String, dynamic>> get shelfRecords => [
     for (final record in records)
       if (shelfIds.contains(record['id'])) record,
   ];
 
-  int get shelfCount => shelfWritable ? shelfRecords.length : 0;
+  int get shelfCount => shelfRecords.length;
 
   List<Map<String, dynamic>> get previewRecords => [
     for (final record in records)
@@ -153,14 +148,11 @@ class FanqieLibraryImportService {
       shelfIds: parser.shelfIds,
       hasShelfSource: parser.hasShelfSource,
       shelfSourceFailed: parser.shelfSourceFailed,
-      shelfCoverage: parser.observedCoverage,
     );
   }
 
   Future<({int shelf, int history})> merge(FanqieImportPreview preview) async {
-    final shelfRecords = preview.shelfWritable
-        ? preview.shelfRecords
-        : const <Map<String, dynamic>>[];
+    final shelfRecords = preview.shelfRecords;
     if (shelfRecords.isNotEmpty && !ShelfStore.instance.isReady) {
       throw StateError('书架尚未初始化');
     }
