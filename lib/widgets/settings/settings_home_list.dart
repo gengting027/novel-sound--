@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_lucide/flutter_lucide.dart';
 
 import '../../pages/settings_category_page.dart';
-import '../../services/app_locale_service.dart';
 import '../../services/app_theme_style.dart';
 import '../home/home_design.dart';
 import 'settings_presentation.dart';
@@ -452,9 +451,8 @@ class SettingsHomeList extends StatelessWidget {
   }
 
   static bool _matches(String title, String? subtitle, String query) =>
-      AppLocaleService.instance.matchesQuery(title, query) ||
-      (subtitle != null &&
-          AppLocaleService.instance.matchesQuery(subtitle, query));
+      title.toLowerCase().contains(query) ||
+      (subtitle?.toLowerCase().contains(query) ?? false);
 }
 
 class SettingsCategoryRow extends StatelessWidget {
