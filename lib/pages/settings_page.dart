@@ -140,7 +140,6 @@ class _SettingsPageState extends State<SettingsPage> {
                 final loc = AppLocalizations.of(ctx);
                 final label = switch (pref) {
                   AppLocalePreference.zhCN => loc.languageSimplifiedChinese,
-                  AppLocalePreference.zhTW => loc.languageTraditionalChinese,
                   AppLocalePreference.enUS => loc.languageEnglish,
                   AppLocalePreference.system => loc.languageFollowSystem,
                 };
