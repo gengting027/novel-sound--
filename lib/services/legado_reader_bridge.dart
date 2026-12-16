@@ -3,8 +3,10 @@ import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../models/chapter_media.dart';
 import '../models/legado_book_source.dart';
 import '../models/media_item.dart';
+import '../pages/audio_page.dart';
 import '../pages/legado_book_pages.dart';
 import '../pages/reader_page.dart';
 import 'legado_book_service.dart';
@@ -150,6 +152,48 @@ class LegadoReaderBridge {
               throw StateError('该章节正文为空（${ch.title}）');
             }
             return loaded.rawText;
+          },
+        ),
+      ),
+    );
+  }
+
+  /// Open a Legado **audio** source (bookSourceType == 1) in the native
+  /// [AudioPage] player. Each chapter URL is treated as a direct http(s) audio
+  /// stream, so no backend `playinfo` lookup is needed — the URL resolved by
+  /// the Legado TOC rules is fed straight into the media player.
+  static Future<void> openInAudioPlayer(
+    BuildContext context, {
+    required LegadoBookSource source,
+    required LegadoBookItem book,
+    required List<LegadoChapterItem> chapters,
+    int startIndex = 0,
+  }) async {
+    await rememberBook(source, book);
+
+    final audioChapters = chapters
+        .map(
+          (c) => Chapter(itemId: c.url, title: c.title, volumeName: ''),
+        )
+        .toList(growable: false);
+
+    if (!context.mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => AudioPage(
+          bookId: book.scopedBookId,
+          title: book.name,
+          cover: book.coverUrl,
+          chapters: audioChapters,
+          startIndex: audioChapters.isEmpty
+              ? 0
+              : startIndex.clamp(0, audioChapters.length - 1),
+          resumeSession: false,
+          sourceLoader: (itemId, {toneId}) async {
+            // `itemId` is the chapter URL resolved by the Legado TOC rules.
+            // An empty keyHex means a plain (unencrypted) stream — exactly
+            // what audio Legado sources (mp3 / podcast direct links) serve.
+            return AudioSource(itemId: itemId, url: itemId, keyHex: '');
           },
         ),
       ),
