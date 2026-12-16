@@ -29,26 +29,10 @@ extension _DetailPageClassic on _DetailPageState {
           label: _readBarLabel,
           opening: _opening,
           enabled: _supported && !_loading && _allChapters.isNotEmpty,
-          actionsEnabled:
-              _supported &&
-              (_isBook ||
-                  _isManga && !_loading && _allChapters.isNotEmpty ||
-                  _isAudio && !_loading && _allChapters.isNotEmpty ||
-                  _isVideo &&
-                      supportsVideoPlayback &&
-                      !_loading &&
-                      _allChapters.isNotEmpty),
+          actionsEnabled: _supported && _isBook,
           onRead: () => unawaited(_openLastPosition()),
           onListen: _isBook ? () => unawaited(_openListening()) : null,
-          onDownload: _isBook
-              ? () => unawaited(_showDownloadSheet())
-              : _isManga
-              ? _showComicDownloadSheet
-              : _isVideo
-              ? _showDramaDownloadSheet
-              : _isAudio
-              ? _showAudioDownloadSheet
-              : null,
+          onDownload: _isBook ? () => unawaited(_showDownloadSheet()) : null,
           download: _isBook ? _downloadProgress : null,
         ),
       );
@@ -274,7 +258,6 @@ extension _DetailPageClassic on _DetailPageState {
     final complete = !_isVideo || hasCompleteEpisodeCatalogue(_allChapters);
     return ClassicDetailDirectorySection(
       statusLabel: _classicDirectoryStatus,
-      downloadAction: _comicDownloadAction,
       catalogueComplete: complete,
       preview: _previewChapters(),
       currentIndex: _previewCurrentIndex(),
