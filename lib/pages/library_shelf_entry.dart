@@ -238,7 +238,6 @@ class _ShelfEntry implements ShelfProjectable {
   }
 
   String get _sourceLabel {
-    if (PluginManager.instance.usesCore(item.source)) return '番茄';
     if (item.source.startsWith('legado_')) {
       return LegadoSourceStore.instance
               .findByKey(item.source)
