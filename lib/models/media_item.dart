@@ -9,6 +9,15 @@ import 'dart:isolate';
 
 bool isVideoKind(String kind) => kind == 'video' || kind == 'manju';
 
+/// Runs [parseMediaItems] on a background isolate so deep recursive payload
+/// traversal never janks the UI thread.
+Future<List<MediaItem>> parseMediaItemsAsync(Map<String, dynamic> payload) =>
+    Isolate.run(() => parseMediaItems(payload));
+
+/// Runs [parseSearchTabs] on a background isolate.
+Future<List<SearchTab>> parseSearchTabsAsync(Map<String, dynamic> payload) =>
+    Isolate.run(() => parseSearchTabs(payload));
+
 /// Runs [parseDirectory] on a background isolate (large chapter lists).
 Future<List<List<Chapter>>> parseDirectoryAsync(Map<String, dynamic> payload) =>
     Isolate.run(() => parseDirectory(payload));
