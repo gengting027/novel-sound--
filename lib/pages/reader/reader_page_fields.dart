@@ -203,6 +203,9 @@ mixin _ReaderPageFields on State<ReaderPage> {
   bool _changingChapter = false;
   Completer<void>? _chapterNavigationCompletion;
 
+  /// 墨水屏整屏刷新计数器：每翻一页 +1，达到 [_ReaderState._einkRefreshInterval]
+  /// 阈值（来自 [_preferences.einkRefreshInterval]）就调用一次海信 EPD 全刷压残影，
+  /// 然后归零。仅在全局墨水屏模式开启时累加。
   int _einkPageCounter = 0;
 
   /// 墨水屏软件白闪显隐：[EinkRefreshService] 在厂商接口不可用时发请求，
@@ -214,11 +217,6 @@ mixin _ReaderPageFields on State<ReaderPage> {
   /// 每滚够约 3 屏刷一次，避免滚动模式残影只增不减。
   double _einkScrollDistance = 0;
   double _einkLastScrollOffset = 0;
-
-  Timer? _einkScrollSettleTimer;
-  int _einkScrollTurnsInFlight = 0;
-  EinkRefreshMode? _requestedEinkRefreshMode;
-  bool _einkRefreshScheduled = false;
 
   /// 上一次已触发过切章刷新的章节 id：首章打开不闪，只有切章才刷。
   String? _lastEinkRefreshChapterId;
