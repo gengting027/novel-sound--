@@ -421,13 +421,11 @@ class SettingsSectionHeader extends StatelessWidget {
 class SettingsSwitch extends StatelessWidget {
   const SettingsSwitch({
     super.key,
-    this.switchKey,
     required this.value,
     required this.onChanged,
     this.semanticLabel,
   });
 
-  final Key? switchKey;
   final bool value;
   final ValueChanged<bool>? onChanged;
   final String? semanticLabel;
@@ -439,7 +437,6 @@ class SettingsSwitch extends StatelessWidget {
     return Semantics(
       label: semanticLabel,
       child: Switch(
-        key: switchKey,
         value: value,
         onChanged: onChanged,
         thumbColor: WidgetStateProperty.resolveWith(
