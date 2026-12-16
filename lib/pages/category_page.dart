@@ -1,310 +1,315 @@
-// Upstream source: Wenku8_Flutter rev ebcd7f1
-//   lib/offline_widgets.dart (OfflineCachePage: ArchiveFeaturePage shell,
-//     ArchiveSection '本地存储', cached-size caption, empty-copy placement)
-//   lib/local_maintenance_page.dart (ContentPanel/list page rhythm)
-// Mechanical substitutions:
-// - Drama cards (`CachedDramaCard`, `DownloadTaskCard`) stay fqapp widgets:
-//   episode-level download state has no upstream counterpart and this unit is
-//   scoped to the page shell. The page now supplies the archive shell, section
-//   header and empty state around them.
-// - Bulk actions keep their existing keys and pause/resume/clear behaviour.
-//   Archive groups them in a glass menu; classic restores the original three
-//   AppBar buttons. Both presentations share this page's State and downloader.
-// - Loading/error retain fqapp's store semantics; archive uses the shared
-//   `FeatureError` treatment and classic uses the original CacheErrorState.
-import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_lucide/flutter_lucide.dart';
 
-import '../services/chapter_cache_store.dart' show formatCacheBytes;
-import '../services/drama_download_store.dart';
-import '../services/drama_downloader.dart';
-import '../services/platform_capabilities.dart';
-import '../widgets/app_ui/app_ui_scope.dart';
-import '../widgets/cache/cache_list_anchor.dart';
-import '../widgets/cache/cache_page_widgets.dart';
-import '../widgets/cache/cached_drama_widgets.dart';
+import '../models/category_front.dart';
+import '../services/api_client.dart';
+import '../services/desktop_platform.dart';
+import '../services/drama_feature_preferences.dart';
+import '../services/user_facing_error.dart';
+import '../widgets/category/category_dim_rail.dart';
+import '../widgets/desktop_shell_scope.dart';
 import '../widgets/home/home_design.dart';
-import '../widgets/settings/settings_widgets.dart';
-import '../widgets/wenku/wenku_ui.dart';
+import '../widgets/home/home_feed_states.dart';
+import 'search_page.dart';
 
-enum _CacheAction { pause, resume, clear }
-
-/// 短剧离线缓存管理页（官方 DownloadManagementActivity 的「已下载」tab
-/// 形态）：按剧聚合的卡片 + 集级明细 + 删除（单集/整剧/全部）+ 占用统计
-/// + 全部暂停/继续；下载中任务实时来自 [DramaDownloader]。
+/// 官方分类页（`BookCategoryActivity`，7.0.9.32 实测形态）：
 ///
-/// v1 无自动淘汰（官方 cacheSize=0 同策略）：占用一目了然，空间靠用户
-/// 手动清理；「可用空间」行需要磁盘余量 API，暂缺，见 manifest 待验项。
-class CachedDramasPage extends StatefulWidget {
-  const CachedDramasPage({super.key, this.store, this.downloader});
+/// * 顶部横向频道 tab（男生/女生/有声书/出版/短剧/漫画；选中黑加粗，未选灰
+///   #8C8C8C），左端返回、右端搜索；
+/// * 左侧 88dp 维度栏（热门标签/主题/角色/情节），项高 50dp、14sp 居中，
+///   **选中橙字、未选黑字**（真机像素取证，无指示条、无底色变化）；
+/// * 右侧 12dp 圆角内容区：**所有分组纵向堆叠**（官方
+///   `TabPageRightContent` 遍历 cells，每组一个组头 + `chunked(3)` 网格行；
+///   老身份只回平铺数据，这里按「热门标签=全量 + 其余 dim 各一组」重建）。
+///   组头 12sp 灰 #969696、行高 24dp，>30 的组在组头右端出「展开/收起」；
+///   chip 为**等宽网格**（官方每颗 `weight(1f)`，尾行补 Spacer）：定高
+///   30dp、圆角 6dp、底 #ECECEC、上6下4行距、7dp 列距、14sp 黑字居中，
+///   热门项左侧 16dp 近黑火苗。官方在手机上固定三列；桌面窗口宽，这里按
+///   [_chipTargetWidth] 加列（手机仍夹在三列），否则 chip 会被拉成横条。
+/// * 左栏点击 → 滚动定位到对应分组（官方 `TabPageScrollEffect`），滚动
+///   反向同步左栏高亮（官方 `c1` 按 firstVisibleItem 反查）。
+///
+/// 数据一次 GET 一个频道（`category_tab` 不同瓦片不同）。
+class CategoryPage extends StatefulWidget {
+  const CategoryPage({super.key, this.loader});
 
-  final DramaDownloadStore? store;
-  final DramaDownloader? downloader;
+  /// 数据源注入（生产默认 [ApiClient.categoryFront]；测试替换，同
+  /// [SearchPage] 的 loader 规矩——页测不落网络）。
+  final Future<CategoryFront> Function({int tab})? loader;
 
   @override
-  State<CachedDramasPage> createState() => _CachedDramasPageState();
+  State<CategoryPage> createState() => _CategoryPageState();
 }
 
-class _CachedDramasPageState extends State<CachedDramasPage> {
-  late final DramaDownloadStore _store =
-      widget.store ?? HiveDramaDownloadStore.instance;
-  late final DramaDownloader _downloader =
-      widget.downloader ?? DramaDownloader.instance;
-  List<CachedDramaSummary> _dramas = [];
-  bool _loading = true;
-  String? _error;
-  int _generation = 0;
+/// 右侧内容区的一个分组（官方 `CategoryCellItem` 的老 schema 重建）。
+class _Section {
+  const _Section(this.title, this.tiles);
 
-  /// Owned above the shell branch so switching the presentation style moves
-  /// the same content element (and expanded cards/scroll) between the classic
-  /// AppBar shell and the archive header.
-  final _contentKey = GlobalKey(debugLabel: 'cached-dramas-content');
-  final _anchor = CacheListAnchor(debugLabel: 'cached-dramas');
-  bool? _layoutClassic;
-  bool? _appliedClassic;
+  final String title;
+  final List<CategoryTile> tiles;
+}
+
+/// 官方收起态每组只显示前 30 颗（`CollectionsKt.take(_, 30)`）。
+const _collapsedCount = 30;
+
+/// 桌面下每颗 chip 的目标宽度。
+///
+/// 官方在手机上把内容区 `chunked(3)` 三等分，375dp 屏上每颗约 80dp。桌面
+/// 窗口宽得多，若仍死守三列，1280dp 下每颗会被拉到 350dp——一排三条 12:1
+/// 的横条，中间大片空白。这里改成「内容区够宽就加列」：手机上仍夹在官方
+/// 那 3 列（255 / 170 = 1.5），1280dp 下是 6 列（每颗约 187dp）。
+const double _chipTargetWidth = 170;
+
+/// 列数夹取区间：下限固定为官方的三列，上限防超宽屏（5K 全屏 2483dp）
+/// 排出十几列后每颗又变得过窄。
+const int _chipMinColumns = 3;
+const int _chipMaxColumns = 10;
+
+/// 按内容区可用宽度（已扣掉左右 padding）算列数。
+int _chipColumnsFor(double contentWidth) => (contentWidth / _chipTargetWidth)
+    .floor()
+    .clamp(_chipMinColumns, _chipMaxColumns);
+
+class _CategoryPageState extends State<CategoryPage> {
+  CategoryFront? _front;
+  String? _error;
+  int _tabValue = 1;
+  int _selected = 0;
+  bool _loading = false;
+
+  /// 每次 [_load] 自增。请求回来时只有最新一代能落地：加载期间再切频道
+  /// 不会被丢掉，先发后到的旧频道响应也不会覆盖新频道的内容。
+  int _loadGeneration = 0;
+
+  List<_Section> _sections = const [];
+  final Set<int> _expanded = <int>{};
+  final ScrollController _scroll = ScrollController();
+  bool _programmaticScroll = false;
+
+  /// 当前列数，由 [build] 里的 `LayoutBuilder` 按实际宽度写回。
+  ///
+  /// 滚动定位用的是「组高前缀和」，而行数按列数算，两者必须用同一个值；
+  /// 列数只在布局阶段变化，所以这里存成普通字段而不是 `setState`——它不
+  /// 影响已经渲染的内容，只在下一帧的 `_sectionHeight` 里被读到。
+  int _columns = _chipMinColumns;
 
   @override
   void initState() {
     super.initState();
-    _store.changes.addListener(_reload);
-    _downloader.addListener(_onTasksChanged);
-    _reload();
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final classic = AppUiScope.isClassic(context);
-    final previous = _layoutClassic;
-    _layoutClassic = classic;
-    if (previous == null || previous == classic) return;
-    // The classic/archive lists use different episode-card heights. Capture
-    // the first visible stable row before the shell rebuild swaps the list;
-    // the post-frame restore runs after the new maxScrollExtent is known.
-    final content = _contentKey.currentContext;
-    if (content != null) {
-      _anchor.capture(content, _anchorIds(_downloader.value));
-    }
-    _restoreAnchorAfterLayout();
-  }
-
-  /// The scope notifies before the page rebuilds, so the first post-frame
-  /// callback can still see the old list. Wait until this page has actually
-  /// built the target style, then restore into the new ScrollPosition.
-  void _restoreAnchorAfterLayout() {
-    final target = _layoutClassic;
-    if (target == null) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || _layoutClassic != target) return;
-      if (_appliedClassic != target) {
-        _restoreAnchorAfterLayout();
-        return;
-      }
-      final content = _contentKey.currentContext;
-      if (content != null) _anchor.restore(content);
-    });
+    DramaFeaturePreferences.instance.enabled.addListener(_onDramaChanged);
+    _scroll.addListener(_onScroll);
+    _load();
   }
 
   @override
   void dispose() {
-    _store.changes.removeListener(_reload);
-    _anchor.dispose();
-    _downloader.removeListener(_onTasksChanged);
+    DramaFeaturePreferences.instance.enabled.removeListener(_onDramaChanged);
+    _scroll.dispose();
     super.dispose();
   }
 
-  void _onTasksChanged() {
-    if (mounted) setState(() {});
+  Future<CategoryFront> _fetch({required int tab}) =>
+      widget.loader?.call(tab: tab) ??
+      ApiClient.instance.categoryFront(tab: tab);
+
+  void _onDramaChanged() {
+    final tabs = _front?.tabs ?? const <CategoryTab>[];
+    final fallback = _visibleChannel(tabs, _tabValue);
+    if (fallback != null && fallback != _tabValue) {
+      _load(tab: fallback);
+    } else {
+      setState(() {});
+    }
   }
 
-  Future<void> _reload() async {
-    final generation = ++_generation;
+  int? _visibleChannel(List<CategoryTab> tabs, int target) {
+    final selected = tabs.where((tab) => int.tryParse(tab.value) == target);
+    if (selected.isEmpty ||
+        DramaFeaturePreferences.allowsLabel(selected.first.name)) {
+      return target;
+    }
+    return tabs
+        .where((tab) => DramaFeaturePreferences.allowsLabel(tab.name))
+        .map((tab) => int.tryParse(tab.value))
+        .nonNulls
+        .firstOrNull;
+  }
+
+  Future<void> _load({int? tab}) async {
+    final target = tab ?? _tabValue;
+    final generation = ++_loadGeneration;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
     try {
-      final dramas = await _store.dramas();
-      if (!mounted || generation != _generation) return;
+      final front = await _fetch(tab: target);
+      if (!mounted || generation != _loadGeneration) return;
+      final visibleChannel = _visibleChannel(front.tabs, target);
+      if (visibleChannel != null && visibleChannel != target) {
+        await _load(tab: visibleChannel);
+        return;
+      }
       setState(() {
-        _dramas = dramas;
-        _loading = false;
-        _error = null;
+        _tabValue = target;
+        _front = front;
+        _error = front.isEmpty ? '分类暂时没有内容，稍后再试' : null;
+        _sections = front.isEmpty || visibleChannel == null
+            ? const <_Section>[]
+            : _sectionsFor(front);
+        _selected = 0;
+        _expanded.clear();
       });
-    } catch (_) {
-      if (mounted && generation == _generation) {
-        setState(() {
-          _loading = false;
-          _error = '无法读取缓存';
-        });
+      // 频道重取后回到顶部（控制器复用，extent 已变，须等布局落地）。
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_scroll.hasClients) _scroll.jumpTo(0);
+      });
+    } catch (error) {
+      if (!mounted || generation != _loadGeneration) return;
+      setState(() => _error = userFacingError(error));
+    } finally {
+      // 失败也要复位：否则转圈永远挡在重试前面，重试会被 `_loading` 吞掉。
+      if (mounted && generation == _loadGeneration) {
+        setState(() => _loading = false);
       }
     }
   }
 
-  Future<bool> _confirm(String title, String content) =>
-      showSettingsConfirmDialog(
-        context: context,
-        title: title,
-        message: content,
-        confirmLabel: '删除',
-        destructive: true,
-      );
-
-  Future<void> _deleteDrama(CachedDramaSummary summary) async {
-    if (!await _confirm(
-      '删除《${summary.drama.title}》的缓存',
-      '已下载的 ${summary.episodes.length} 集会从设备删除，联网后可重新缓存。',
-    )) {
-      return;
+  /// 分组重建：首组「热门标签」= 全量瓦片（老 schema 的 dim=0 不下瓦片，
+  /// 官方该组是跨 dim 精选，数据不可得，用全量保内容），其余 dim 各一组，
+  /// 空组跳过。游离 dim 的瓦片只出现在首组。
+  static List<_Section> _sectionsFor(CategoryFront front) {
+    final out = <_Section>[_Section('热门标签', front.tiles)];
+    for (final dim in front.dims) {
+      if (dim.value == '0') continue;
+      final tiles = front.tiles.where((t) => t.dim == dim.value).toList();
+      if (tiles.isNotEmpty) out.add(_Section(dim.name, tiles));
     }
-    await _store.removeDrama(summary.drama.id);
+    return out;
   }
 
-  Future<void> _deleteEpisode(CachedEpisode episode) async {
-    if (!await _confirm('删除这一集', '联网后可重新缓存。')) return;
-    await _store.removeEpisode(episode.itemId);
+  // —— 滚动 ↔ 左栏联动（官方 R0 前缀和定位 + c1 反查）——
+  // 所有行高都是定值：组头上距 16 + 组头 24 + 每网格行 40（上6+30+下4）；
+  // 行数按当前列数 [_columns] 算，与 `_SectionView` 的换行步长同源。
+  double _sectionHeight(int index) {
+    final section = _sections[index];
+    final visible = _expanded.contains(index)
+        ? section.tiles.length
+        : (section.tiles.length > _collapsedCount
+              ? _collapsedCount
+              : section.tiles.length);
+    final rows = (visible / _columns).ceil();
+    return 16 + 24 + rows * 40.0;
   }
 
-  Future<void> _clearAll() async {
-    if (!await _confirm('清空全部离线缓存', '所有已下载的剧集会从设备删除，联网后可重新缓存。')) {
-      return;
+  double _sectionOffset(int index) {
+    var offset = 0.0;
+    for (var i = 0; i < index; i++) {
+      offset += _sectionHeight(i);
     }
-    for (final summary in _dramas) {
-      await _store.removeDrama(summary.drama.id);
-    }
+    return offset;
   }
 
-  Future<void> _openActions(BuildContext anchor) async {
-    final action = await showGlassMenu<_CacheAction>(
-      context: anchor,
-      reduceMotion: MediaQuery.disableAnimationsOf(anchor),
-      builder: (menu) => ListenableBuilder(
-        listenable: _downloader,
-        builder: (context, _) {
-          final tasks = _downloader.value;
-          return Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              GlassMenuItem(
-                key: const ValueKey('dramas-pause-all'),
-                icon: CupertinoIcons.pause_circle,
-                label: '暂停全部下载',
-                enabled: tasks.any(
-                  (task) =>
-                      task.status == DramaDownloadStatus.downloading ||
-                      task.status == DramaDownloadStatus.waiting,
-                ),
-                onPressed: () => Navigator.pop(menu, _CacheAction.pause),
-              ),
-              GlassMenuItem(
-                key: const ValueKey('dramas-resume-all'),
-                icon: CupertinoIcons.play_circle,
-                label: '继续全部下载',
-                order: 1,
-                enabled: tasks.any(
-                  (task) => task.status == DramaDownloadStatus.paused,
-                ),
-                onPressed: () => Navigator.pop(menu, _CacheAction.resume),
-              ),
-              GlassMenuItem(
-                key: const ValueKey('dramas-clear-all'),
-                icon: CupertinoIcons.trash,
-                label: '清空全部缓存',
-                order: 2,
-                enabled: _dramas.isNotEmpty,
-                onPressed: () => Navigator.pop(menu, _CacheAction.clear),
-              ),
-            ],
-          );
-        },
+  void _onScroll() {
+    if (_programmaticScroll) return;
+    var selected = 0;
+    for (var i = 0; i < _sections.length; i++) {
+      if (_sectionOffset(i) <= _scroll.offset + 1) selected = i;
+    }
+    if (selected != _selected) setState(() => _selected = selected);
+  }
+
+  void _scrollToSection(int index) {
+    if (!_scroll.hasClients) return;
+    setState(() => _selected = index);
+    final target = _sectionOffset(
+      index,
+    ).clamp(0.0, _scroll.position.maxScrollExtent).toDouble();
+    _programmaticScroll = true;
+    _scroll
+        .animateTo(
+          target,
+          duration: const Duration(milliseconds: 300),
+          curve: Curves.ease,
+        )
+        .whenComplete(() {
+          _programmaticScroll = false;
+          if (mounted && _selected != index) {
+            setState(() => _selected = index);
+          }
+        });
+  }
+
+  void _toggle(int index) {
+    setState(() {
+      if (!_expanded.remove(index)) _expanded.add(index);
+    });
+  }
+
+  void _openSearch({String? query, String? tag}) {
+    final category = switch (_tabValue) {
+      3 => SearchCategory.audio,
+      5 => SearchCategory.manga,
+      6 => SearchCategory.video,
+      _ => SearchCategory.book,
+    };
+    Navigator.of(context).push(
+      SearchRoute.open<void>(
+        context,
+        builder: (_) => SearchPage(
+          initialQuery: query,
+          initialTag: tag,
+          initialCategory: category,
+        ),
       ),
     );
-    if (!mounted) return;
-    switch (action) {
-      case _CacheAction.pause:
-        _downloader.pauseAll();
-      case _CacheAction.resume:
-        _downloader.resumeAll();
-      case _CacheAction.clear:
-        await _clearAll();
-      case null:
-        break;
-    }
   }
 
-  /// 尚未落成 [CachedEpisode]、仍属于本剧的在途任务。
-  List<DramaDownloadTask> _pendingTasks(CachedDramaSummary summary) => [
-    for (final task in _downloader.tasksFor(summary.drama.id))
-      if (!summary.episodes.any((episode) => episode.itemId == task.itemId))
-        task,
-  ];
-
-  /// 未归入任何剧集卡片的任务（目录尚未落盘）。
-  Iterable<DramaDownloadTask> _looseTasks(List<DramaDownloadTask> tasks) sync* {
-    for (final task in tasks) {
-      final covered = _dramas.any(
-        (summary) =>
-            summary.drama.id == task.seriesId &&
-            summary.episodes.any((episode) => episode.itemId == task.itemId),
-      );
-      if (!covered) yield task;
-    }
-  }
-
-  /// The list padding follows the discrete style, not the animated theme
-  /// tokens: a style switch must settle the new indent in the same frame as
-  /// the list, or the post-frame anchor restore would land 8dp off once
-  /// `featurePadding` finishes animating between 20 and 12.
-  EdgeInsets _listPadding(BuildContext context) {
-    final classic = AppUiScope.isClassic(context);
-    final tokens = AppUiScope.presentationOf(context).tokens;
-    final media = MediaQuery.of(context);
-    return EdgeInsets.fromLTRB(
-      tokens.pageGutter,
-      media.padding.top + FrostedHeader.toolbarHeight + (classic ? 12 : 20),
-      tokens.pageGutter,
-      media.padding.bottom + 32,
-    );
-  }
-
-  /// Stable row order shared by the anchor capture and both list builders:
-  /// 目录未落盘的 loose 任务在前，按剧聚合的卡片在后。
-  Iterable<String> _anchorIds(List<DramaDownloadTask> tasks) sync* {
-    for (final task in _looseTasks(tasks)) {
-      yield 'task:${task.itemId}';
-    }
-    for (final item in _dramas) {
-      yield 'drama:${item.drama.id}';
-    }
-  }
-
-  Widget _anchoredTask(DramaDownloadTask task, Widget child) => KeyedSubtree(
-    key: _anchor.itemKey('task:${task.itemId}', title: task.title),
-    child: KeyedSubtree(
-      key: ValueKey('cached-drama-task-${task.itemId}'),
-      child: child,
-    ),
-  );
-
-  Widget _anchoredDrama(CachedDramaSummary item, Widget child) => KeyedSubtree(
-    key: _anchor.itemKey('drama:${item.drama.id}', title: item.drama.title),
-    child: KeyedSubtree(
-      key: ValueKey('cached-drama-row-${item.drama.id}'),
-      child: child,
-    ),
-  );
-
-  Widget _body(
-    List<DramaDownloadTask> tasks,
-    ColorScheme scheme, {
-    required bool classic,
-  }) {
-    if (_loading) return const Center(child: CircularProgressIndicator());
-    final supportsPlayback = supportsVideoPlayback;
-    final emptyMessage = supportsPlayback
-        ? '播放页「更多 → 离线缓存」选择想下载的集；下载的内容不会被自动清理。'
-        : '当前平台暂不支持视频播放，可在此查看和删除已有缓存；缓存不会被自动清理。';
-    if (classic) {
-      if (_error case final error?) {
-        return CacheErrorState(message: error, onRetry: _reload);
-     t, constraints) {
+  @override
+  Widget build(BuildContext context) {
+    final palette = HomePalette.of(context);
+    final front = _front;
+    return Scaffold(
+      backgroundColor: palette.canvas,
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          children: [
+            _TopBar(
+              tabs: [
+                for (final tab in front?.tabs ?? const <CategoryTab>[])
+                  if (DramaFeaturePreferences.allowsLabel(tab.name)) tab,
+              ],
+              selected: _tabValue,
+              onSelect: (v) => _load(tab: int.tryParse(v) ?? 1),
+              onSearch: _openSearch,
+            ),
+            if (_loading)
+              Padding(
+                padding: const EdgeInsets.only(top: 120),
+                child: CircularProgressIndicator(
+                  color: HomePalette.accentOf(context),
+                ),
+              )
+            else if (_error != null)
+              Expanded(
+                child: Center(
+                  child: HomeStateView(
+                    key: const Key('category_retry'),
+                    icon: LucideIcons.cloud_off,
+                    title: _error!,
+                    actionLabel: '重试',
+                    actionIcon: LucideIcons.refresh_cw,
+                    onAction: () => _load(),
+                  ),
+                ),
+              )
+            else if (front != null)
+              Expanded(
+                // 列数按实际内容区宽度算：手机仍是官方三列，桌面按 170dp
+                // 一颗的目标宽度加列，免得 chip 被拉成细长横条。
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
                     final columns = _chipColumnsFor(
                       constraints.maxWidth - categoryDimRailWidth - 32,
                     );
