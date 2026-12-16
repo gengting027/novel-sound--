@@ -11,6 +11,7 @@ import '../../services/reader_preferences.dart';
 import '../../services/renderer_capabilities.dart';
 import '../../services/reader_menu_settings.dart';
 import '../theme_backdrop.dart';
+import 'reader_listen_capsule.dart';
 import 'reader_theme.dart';
 
 class ReaderClassicToolbar extends StatelessWidget {
@@ -159,7 +160,7 @@ class ReaderClassicControls extends StatefulWidget {
     required this.onSettings,
     required this.onAi,
     this.autoTurnActive = false,
-    this.hasPlayback = false,
+    this.playback,
     this.aiLabel = 'AI 校对',
     this.menuSettings = const ReaderMenuSettings(),
     this.onToolSelected,
@@ -181,7 +182,7 @@ class ReaderClassicControls extends StatefulWidget {
   final VoidCallback? onListen;
   final VoidCallback onSettings;
   final bool autoTurnActive;
-  final bool hasPlayback;
+  final ReaderMenuPlayback? playback;
   final VoidCallback onAi;
   final String aiLabel;
   final ReaderMenuSettings menuSettings;
@@ -200,7 +201,9 @@ class _ReaderClassicControlsState extends State<ReaderClassicControls> {
   @override
   void didUpdateWidget(ReaderClassicControls oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!oldWidget.hasPlayback && widget.hasPlayback && _seek != null) {
+    if (oldWidget.playback == null &&
+        widget.playback != null &&
+        _seek != null) {
       _seek = null;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _bubble.hide();
@@ -548,7 +551,8 @@ class _ReaderClassicControlsState extends State<ReaderClassicControls> {
                   selected:
                       tool == ReaderBottomTool.scroll &&
                           widget.autoTurnActive ||
-                      tool == ReaderBottomTool.readAloud && widget.hasPlayback,
+                      tool == ReaderBottomTool.readAloud &&
+                          widget.playback != null,
                 ),
               for (
                 var empty = tools.skip(start).take(4).length;
