@@ -4,14 +4,11 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:fqapp/models/chapter_media.dart';
 import 'package:hive_ce/hive.dart';
 
 import 'package:fqapp/models/media_item.dart';
 import 'package:fqapp/services/audio_downloader.dart';
 import 'package:fqapp/services/audio_download_store.dart';
-import 'package:fqapp/services/comic_download_store.dart';
-import 'package:fqapp/services/comic_downloads.dart';
 import 'package:fqapp/services/cached_library.dart';
 import 'package:fqapp/services/chapter_cache_store.dart';
 import 'package:fqapp/services/download_resume_store.dart';
@@ -19,7 +16,6 @@ import 'package:fqapp/services/drama_downloader.dart';
 import 'package:fqapp/services/drama_download_store.dart';
 import 'package:fqapp/services/imported_book_store.dart';
 import 'package:fqapp/services/shelf_store.dart';
-import 'package:http/testing.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -27,7 +23,6 @@ void main() {
   late ChapterCacheStore novels;
   late HiveDramaDownloadStore videos;
   late HiveAudioDownloadStore audio;
-  late ComicDownloads comics;
   late CachedLibrary library;
 
   setUp(() async {
@@ -36,20 +31,10 @@ void main() {
     novels = ChapterCacheStore();
     videos = HiveDramaDownloadStore(directoryResolver: () async => root);
     audio = HiveAudioDownloadStore(directoryResolver: () async => root);
-    comics = ComicDownloads(
-      store: ComicDownloadStore(directoryResolver: () async => root),
-      imageLoader: (_, _, _) async => const [
-        ComicImage(url: 'https://example.test/page.png'),
-      ],
-      clientFactory: () => MockClient(
-        (request) async => MockClient.pngResponse(request: request),
-      ),
-    );
     library = CachedLibrary(
       novels: novels,
       videos: videos,
       audio: audio,
-      comics: comics,
       videoKinds: () => {'legacy': 'manju'},
     );
   });
@@ -164,46 +149,6 @@ void main() {
       expect(snapshot.entries.every((e) => e.cachedIds.length == 1), isTrue);
       expect(snapshot.entries.last.firstCachedIndex, 1);
       expect(snapshot.entries.first.chapters.single.itemId, 'n');
-    },
-  );
-
-  test(
-    'comic downloads appear in cache inventory and deletion removes source files',
-    () async {
-      final item = MediaItem(
-        id: 'shared-comic-id',
-        title: '离线漫画',
-        cover: '',
-        author: '',
-        badge: '',
-        ep: '',
-        kind: 'manga',
-        source: 'comic-plugin',
-      );
-      final chapter = Chapter(
-        itemId: 'comic-chapter',
-        title: '第一话',
-        volumeName: '',
-      );
-      await comics.enqueue(item, [chapter], catalogue: [chapter]);
-      final stopwatch = Stopwatch()..start();
-      while (comics.value.single.status != ComicDownloadStatus.completed) {
-        if (stopwatch.elapsed > const Duration(seconds: 3)) {
-          throw StateError('Comic download did not finish');
-        }
-        await Future<void>.delayed(const Duration(milliseconds: 2));
-      }
-
-      final snapshot = await library.load();
-      final entry = snapshot.entries.singleWhere(
-        (value) => value.item.kind == 'manga',
-      );
-      expect(entry.item.source, 'comic-plugin');
-      expect(entry.progress, '1 话');
-      expect(entry.bytes, greaterThan(0));
-
-      await library.remove(entry);
-      expect(await comics.store.summary(item), isNull);
     },
   );
 
@@ -429,7 +374,6 @@ void main() {
         novels: _UnavailableNovels(),
         videos: videos,
         audio: audio,
-        comics: comics,
         videoKinds: () => {},
       );
       final snapshot = await partial.load();
