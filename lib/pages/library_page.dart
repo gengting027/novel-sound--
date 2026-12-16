@@ -542,14 +542,8 @@ mixin _LibraryPageStateBase on State<LibraryPage>, WidgetsBindingObserver {
       }
       if (!mounted) return;
       _cachedContentKeys = {
-        for (final identity in books.map(
-          (summary) => bookIdentityFromReaderId(summary.book.id),
-        ))
-          ShelfIdentity.contentKeyFor(
-            'book',
-            identity.id,
-            source: identity.source,
-          ),
+        for (final summary in books)
+          ShelfIdentity.contentKeyFor('book', summary.book.id),
       };
       _cacheScanComplete = true;
       // Rebuild the rows: `cached` is folded into each entry at load time.
@@ -573,7 +567,7 @@ mixin _LibraryPageStateBase on State<LibraryPage>, WidgetsBindingObserver {
     final books = [
       for (final entry in _shelf)
         if (entry.item.kind == 'book' &&
-            PluginManager.instance.usesCore(entry.item.source) &&
+            entry.item.source == ShelfIdentity.fanqie &&
             !ImportedBookStore.isLocalBookId(entry.item.id))
           entry.item,
     ];
@@ -581,9 +575,7 @@ mixin _LibraryPageStateBase on State<LibraryPage>, WidgetsBindingObserver {
     for (final item in books) {
       final key = ShelfIdentity.contentKeyOf(item);
       try {
-        final book = await cache.savedCatalogue(
-          historyStorageKeyFor(item.id, 'book', source: item.source),
-        );
+        final book = await cache.savedCatalogue(item.id);
         if (!mounted) return;
         if (book != null &&
             book.chapters.length > (_latestChapterCounts[key] ?? 0)) {
@@ -693,6 +685,7 @@ mixin _LibraryPageStateBase on State<LibraryPage>, WidgetsBindingObserver {
   bool _isCached(MediaItem item) =>
       _cacheScanComplete &&
       item.kind == 'book' &&
+      item.source == ShelfIdentity.fanqie &&
       _cachedContentKeys.contains(ShelfIdentity.contentKeyOf(item));
 
   int _todayReadMinutes() {
