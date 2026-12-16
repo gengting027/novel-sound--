@@ -620,18 +620,7 @@ extension _ReaderPageEpub on _ReaderPageState {
       }
     });
     if (first) unawaited(_persistProgress(createHistory: true));
-    if (_einkEpdActive && !first && previous != null) {
-      if (!_paged && _effectiveEinkRefreshMode != EinkRefreshMode.system) {
-        if (previous.scroll != position.scroll) {
-          _recordEinkScroll(
-            (position.scroll - previous.scroll).abs(),
-            position.viewportHeight,
-          );
-        }
-      } else if (previous.pageIndex != position.pageIndex) {
-        _recordEinkPageTurn();
-      }
-    }
+    if (previous?.pageIndex != position.pageIndex) _recordEinkPageTurn();
     _saveTimer?.cancel();
     _saveTimer = Timer(const Duration(milliseconds: 500), () {
       if (!mounted) return;
