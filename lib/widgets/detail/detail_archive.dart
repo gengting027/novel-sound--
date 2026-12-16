@@ -562,7 +562,6 @@ class DetailArchiveContentsHeading extends StatelessWidget {
     required this.reversed,
     this.onToggleOrder,
     this.onOpenSheet,
-    this.downloadAction,
     this.orderSaving = false,
     this.progress,
   });
@@ -573,7 +572,6 @@ class DetailArchiveContentsHeading extends StatelessWidget {
 
   /// fqapp's searchable/sortable directory sheet stays one tap away.
   final VoidCallback? onOpenSheet;
-  final Widget? downloadAction;
   final bool orderSaving;
 
   /// `已读 16% · 3 天前` block; null when the reader has no saved place.
@@ -601,8 +599,6 @@ class DetailArchiveContentsHeading extends StatelessWidget {
                 child: const AppText('全部'),
               ),
             const SizedBox(width: 4),
-            ?downloadAction,
-            if (downloadAction != null) const SizedBox(width: 4),
             GlassTextButton(
               key: const Key('detail-catalogue-order'),
               compact: true,
