@@ -18,7 +18,6 @@ import '../models/shuqi_book.dart';
 import '../services/api_client.dart';
 import '../services/app_theme_style.dart';
 import '../services/audio_history.dart';
-import '../services/audio_source_preferences.dart';
 import '../services/book_open_preferences.dart';
 import '../services/catalogue_order_preferences.dart';
 import '../services/chapter_cache_store.dart';
@@ -51,13 +50,12 @@ import '../widgets/detail/detail_reviews_sheet.dart';
 import '../widgets/detail/detail_sections.dart';
 import '../widgets/detail/detail_states.dart';
 import '../widgets/detail/detail_style.dart';
-import '../widgets/drama_batch_download_button.dart';
 import '../widgets/home/home_design.dart';
 import '../widgets/home/home_media_card.dart';
 import '../widgets/home/home_shelf.dart';
 import '../widgets/media_card.dart';
 import '../widgets/missing_illustration_chapters.dart';
-import 'plugin_manager_page.dart';
+import '../widgets/plugin_source_unavailable_view.dart';
 import '../widgets/settings/settings_widgets.dart';
 import '../widgets/theme_backdrop.dart';
 import '../widgets/wenku/wenku_ui.dart';
@@ -65,9 +63,6 @@ import 'audio_page.dart';
 import 'author_page.dart';
 import 'cached_book_reader.dart';
 import 'comic_reader_page.dart';
-import 'comic_download_sheet.dart';
-import '../services/comic_downloads.dart';
-import 'drama_download_sheet.dart';
 import 'player_page.dart';
 import 'plugin_novel_pages.dart';
 import 'reader_page.dart';
@@ -244,9 +239,6 @@ class _DetailPageState extends State<DetailPage> {
   bool get _isManga => widget.item.kind == 'manga';
   bool get _isBook => widget.item.kind == 'book';
   String get _contentId => widget.item.seriesId ?? widget.item.id;
-  String get _readerId => _isBook
-      ? historyStorageKeyFor(_contentId, 'book', source: widget.item.source)
-      : _contentId;
   String get _chapterUnit => _isVideo
       ? '集'
       : _isManga
@@ -345,7 +337,7 @@ class _DetailPageState extends State<DetailPage> {
     if (active != null) {
       if (!active.value.running) {
         WholeBookDownload.release(active);
-      } else if (active.book.id == _readerId) {
+      } else if (active.book.id == _contentId) {
         _download = active;
         active.addListener(_onDownloadChanged);
       }
@@ -788,35 +780,6 @@ class _DetailPageState extends State<DetailPage> {
         ),
       ),
       actions: [
-        if (_isManga)
-          Padding(
-            padding: const EdgeInsets.only(right: 10),
-            child: Center(
-              child: ValueListenableBuilder<int>(
-                valueListenable: ShelfStore.instance.listenable,
-                builder: (context, _, _) => DetailShelfPill(
-                  inShelf: _inShelf,
-                  enabled: !_loading && _supported,
-                  onTap: _toggleShelf,
-                  keyName: 'detail_shelf_button',
-                ),
-              ),
-            ),
-          ),
-        if (_isVideo || _isAudio)
-          ValueListenableBuilder<int>(
-            valueListenable: ShelfStore.instance.listenable,
-            builder: (context, _, _) => GlassIconButton(
-              key: ValueKey(
-                'detail_action_shelf_${_isVideo ? 'video' : 'audio'}',
-              ),
-              icon: _inShelf
-                  ? CupertinoIcons.bookmark_fill
-                  : CupertinoIcons.bookmark,
-              label: _shelfLabel,
-              onPressed: _supported && !_loading ? _toggleShelf : null,
-            ),
-          ),
         if (_isBook && _allChapters.isNotEmpty && constraints.maxWidth >= 360)
           GlassIconButton(
             key: const Key('detail_action_ai'),
@@ -877,20 +840,11 @@ class _DetailPageState extends State<DetailPage> {
   Widget _phoneBody(BuildContext context) {
     final safe = MediaQuery.paddingOf(context);
     final edge = MediaQuery.sizeOf(context).width >= 700 ? 40.0 : 24.0;
-    final geometry = _isManga || _isVideo || _isAudio
-        ? (
-            stacked: false,
-            height: DockLayout.heightOf(context),
-            extent:
-                DockLayout.heightOf(context) +
-                DockLayout.bottomPaddingOf(context, viewPadding: true) +
-                12,
-          )
-        : glassActionDockGeometry(
-            context,
-            primary: _readBarLabel,
-            secondary: _shelfLabel,
-          );
+    final geometry = glassActionDockGeometry(
+      context,
+      primary: _readBarLabel,
+      secondary: _shelfLabel,
+    );
     final entries = !_loading && _supported
         ? detailArchiveContents(
             chapters: _allChapters,
@@ -958,53 +912,28 @@ class _DetailPageState extends State<DetailPage> {
               DockLayout.actionSideInset + safe.left,
               0,
               DockLayout.actionSideInset + safe.right,
-              _isManga || _isVideo || _isAudio
-                  ? 0
-                  : DockLayout.bottomPaddingOf(context, viewPadding: true),
+              DockLayout.bottomPaddingOf(context, viewPadding: true),
             ),
             child: ConstrainedBox(
               constraints: const BoxConstraints(
                 maxWidth: DockLayout.actionMaxWidth,
               ),
-              child: _isManga || _isVideo || _isAudio
-                  ? ClassicDetailReadBar(
-                      label: _readBarLabel,
-                      opening: _opening,
-                      enabled:
-                          _supported && !_loading && _allChapters.isNotEmpty,
-                      actionsEnabled:
-                          _supported &&
-                          !_loading &&
-                          _allChapters.isNotEmpty &&
-                          (!_isVideo || supportsVideoPlayback),
-                      onRead: () => unawaited(_openLastPosition()),
-                      onDownload: _isManga
-                          ? _showComicDownloadSheet
-                          : _isVideo
-                          ? _showDramaDownloadSheet
-                          : _isAudio
-                          ? _showAudioDownloadSheet
-                          : null,
-                    )
-                  : ValueListenableBuilder<int>(
-                      valueListenable: ShelfStore.instance.listenable,
-                      builder: (context, _, _) => DetailArchiveDock(
-                        primaryLabel: _readBarLabel,
-                        primaryIcon: CupertinoIcons.play_fill,
-                        onPrimary:
-                            _supported && !_loading && _allChapters.isNotEmpty
-                            ? _openLastPosition
-                            : null,
-                        primaryLoading: _opening,
-                        secondaryLabel: _shelfLabel,
-                        secondaryIcon: _inShelf
-                            ? CupertinoIcons.bookmark_fill
-                            : CupertinoIcons.bookmark,
-                        onSecondary: _supported && !_loading
-                            ? _toggleShelf
-                            : null,
-                      ),
-                    ),
+              child: ValueListenableBuilder<int>(
+                valueListenable: ShelfStore.instance.listenable,
+                builder: (context, _, _) => DetailArchiveDock(
+                  primaryLabel: _readBarLabel,
+                  primaryIcon: CupertinoIcons.play_fill,
+                  onPrimary: _supported && !_loading && _allChapters.isNotEmpty
+                      ? _openLastPosition
+                      : null,
+                  primaryLoading: _opening,
+                  secondaryLabel: _shelfLabel,
+                  secondaryIcon: _inShelf
+                      ? CupertinoIcons.bookmark_fill
+                      : CupertinoIcons.bookmark,
+                  onSecondary: _supported && !_loading ? _toggleShelf : null,
+                ),
+              ),
             ),
           ),
         ),
@@ -1105,7 +1034,6 @@ class _DetailPageState extends State<DetailPage> {
             child: DetailArchiveContentsHeading(
               countLabel: _directoryCountLabel,
               reversed: _catalogueReversed,
-              downloadAction: _comicDownloadAction,
               onToggleOrder: _allChapters.length < 2
                   ? null
                   : _toggleCatalogueOrder,
@@ -1119,114 +1047,6 @@ class _DetailPageState extends State<DetailPage> {
             AppText('暂无章节', style: TextStyle(color: scheme.onSurfaceVariant)),
         ],
       ],
-    );
-  }
-
-  Widget? get _comicDownloadAction {
-    if (!_isManga || _contentId.isEmpty || _allChapters.isEmpty) return null;
-    return TextButton.icon(
-      key: const ValueKey('comic-detail-download-button'),
-      onPressed: _showComicDownloadSheet,
-      icon: const Icon(Icons.download_outlined, size: 18),
-      label: const Text('批量缓存'),
-    );
-  }
-
-  void _showComicDownloadSheet() {
-    if (!_isManga || _contentId.isEmpty || _allChapters.isEmpty) return;
-    unawaited(
-      ComicDownloadSheet.show(
-        context,
-        item: widget.item,
-        chapters: _allChapters,
-        currentIndex: _resumeIndex ?? 0,
-      ),
-    );
-  }
-
-  void _showDramaDownloadSheet() {
-    if (!_isVideo ||
-        !supportsVideoPlayback ||
-        _contentId.isEmpty ||
-        _allChapters.isEmpty) {
-      return;
-    }
-    unawaited(
-      DramaDownloadSheet.show(
-        context,
-        seriesId: _contentId,
-        kind: widget.item.kind,
-        title: widget.item.title,
-        cover: widget.item.cover,
-        episodes: _allChapters,
-        currentIndex: _resumeIndex ?? 0,
-      ),
-    );
-  }
-
-  Future<void> _showAudioDownloadSheet() async {
-    if (!_isAudio || _allChapters.isEmpty) return;
-    final source = await AudioSourcePreferences.instance.load(_contentId);
-    final bookId = source?.bookId ?? _contentId;
-    final store = widget.readerStore ?? LibraryStore.instance;
-    Map<String, dynamic>? history;
-    try {
-      history = await AudioHistory(store).load(bookId);
-    } catch (_) {}
-    var chapters = _allChapters;
-    final savedTone = history?['requestedToneId'] ?? history?['toneId'];
-    final toneId =
-        source?.toneId ??
-        (savedTone is String && savedTone.isNotEmpty ? savedTone : '0');
-    if (source != null && source.bookId != _contentId) {
-      try {
-        final volumes =
-            await (widget.directoryLoader ??
-                ApiClient.instance.directoryChapters)(source.bookId, tab: '听书');
-        final sourceChapters = [for (final volume in volumes) ...volume];
-        if (sourceChapters.isEmpty) throw StateError('目录为空');
-        chapters = sourceChapters;
-      } catch (_) {
-        if (mounted) _snack('当前音色目录暂不可用，请进入听书页重试');
-        return;
-      }
-    }
-    if (!mounted) return;
-    await ReaderChapterOrder.instance.load();
-    if (!mounted) return;
-    final readingOrder = ReaderChapterOrder.instance.chapters(bookId, chapters);
-    final savedSourceIndex = ReaderChapterOrder.instance
-        .resolveResumeSourceIndex(bookId, chapters, history, audioOnly: true);
-    final savedChapterId = savedSourceIndex == null
-        ? null
-        : chapters[savedSourceIndex].itemId;
-    final detailChapterId =
-        bookId == _contentId &&
-            _resumeIndex != null &&
-            _resumeIndex! < _allChapters.length
-        ? _allChapters[_resumeIndex!].itemId
-        : null;
-    final currentChapterId = savedChapterId ?? detailChapterId;
-    final currentIndex = currentChapterId == null
-        ? 0
-        : ReaderChapterOrder.instance.indexOfChapter(
-            readingOrder,
-            currentChapterId,
-          );
-    await showAudioDownloadSheet(
-      context,
-      bookId: bookId,
-      title: source?.title.isNotEmpty == true
-          ? source!.title
-          : (_bookDetail?.title ?? widget.item.title),
-      cover: source?.cover.isNotEmpty == true
-          ? source!.cover
-          : (_bookDetail?.cover ?? widget.item.cover),
-      toneId: toneId,
-      chapters: chapters,
-      readingOrder: readingOrder,
-      currentIndex: currentIndex,
-      cache: widget.chapterCache,
     );
   }
 
@@ -1453,20 +1273,6 @@ class _DetailPageState extends State<DetailPage> {
     label: Text(_downloadProgress == null ? '下载' : '下载中'),
   );
 
-  Widget _desktopDramaDownloadButton(HomePalette palette) =>
-      OutlinedButton.icon(
-        key: const Key('detail_drama_download_button_desktop'),
-        onPressed: hasDownloadableEpisodes(_allChapters)
-            ? _showDramaDownloadSheet
-            : null,
-        style: detailOutlineButtonStyle(
-          palette,
-          minimumSize: const Size(108, 44),
-        ),
-        icon: const Icon(LucideIcons.download, size: 16),
-        label: const Text('下载'),
-      );
-
   Widget _desktopWorkspaceActions(
     HomePalette palette, {
     required bool stacked,
@@ -1492,10 +1298,6 @@ class _DetailPageState extends State<DetailPage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           primary,
-          if (_comicDownloadAction case final action?) ...[
-            const SizedBox(height: 8),
-            action,
-          ],
           if (_isBook) ...[
             const SizedBox(height: 8),
             Row(
@@ -1513,10 +1315,6 @@ class _DetailPageState extends State<DetailPage> {
       mainAxisSize: MainAxisSize.min,
       children: [
         SizedBox(width: 204, child: primary),
-        if (_comicDownloadAction case final action?) ...[
-          const SizedBox(width: 8),
-          action,
-        ],
         if (_isBook) ...[
           const SizedBox(width: 8),
           _desktopWorkspaceListenButton(palette),
@@ -1818,10 +1616,6 @@ class _DetailPageState extends State<DetailPage> {
                   ),
                 ],
               ),
-            ],
-            if (_isVideo && _allChapters.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              _desktopDramaDownloadButton(palette),
             ],
             const SizedBox(height: 12),
             DetailIdRow(id: _contentId, compact: true),
@@ -2403,12 +2197,12 @@ class _DetailPageState extends State<DetailPage> {
   }) async {
     await ReaderChapterOrder.instance.load();
     final ordered = ReaderChapterOrder.instance.chapters(
-      _readerId,
+      _contentId,
       _allChapters,
     );
     var startIndex = 0;
     if (!includeIllustrations) {
-      final cached = await cache.cachedChapterIds(_readerId);
+      final cached = await cache.cachedChapterIds(_contentId);
       if (!mounted) return;
       startIndex = ordered.indexWhere(
         (chapter) => !cached.contains(chapter.itemId),
@@ -2425,7 +2219,7 @@ class _DetailPageState extends State<DetailPage> {
       WholeBookDownload.start(
         cache: cache,
         book: CachedBook(
-          id: _readerId,
+          id: _contentId,
           title: widget.item.title,
           cover: widget.item.cover,
           chapters: _allChapters,
@@ -2501,7 +2295,7 @@ class _DetailPageState extends State<DetailPage> {
                     },
                   ),
                 if (active != null &&
-                    active.book.id == _readerId &&
+                    active.book.id == _contentId &&
                     !active.value.running &&
                     active.value.missingIllustrationChapters.isNotEmpty)
                   MissingIllustrationChapters(
@@ -2581,7 +2375,7 @@ class _DetailPageState extends State<DetailPage> {
         'manga' => await ReaderHistory(
           scopedHistoryStore(store, 'manga'),
         ).load(_contentId),
-        _ => await ReaderHistory(store).load(_readerId),
+        _ => await ReaderHistory(store).load(_contentId),
       };
       if (saved?['kind'] != null &&
           saved?['kind'] != widget.item.kind &&
@@ -2611,7 +2405,7 @@ class _DetailPageState extends State<DetailPage> {
         )
       : _isBook
       ? ReaderChapterOrder.instance.resolveResumeSourceIndex(
-          _readerId,
+          _contentId,
           _allChapters,
           saved,
         )
@@ -2672,7 +2466,7 @@ class _DetailPageState extends State<DetailPage> {
             : ChapterCacheStore.instance);
     if (cache == null) return;
     try {
-      final ids = await cache.cachedChapterIds(_readerId);
+      final ids = await cache.cachedChapterIds(_contentId);
       if (!mounted || generation != _loadGeneration) return;
       setState(() => _cachedChapterIds = ids);
     } catch (_) {
@@ -2761,7 +2555,7 @@ class _DetailPageState extends State<DetailPage> {
           restored ??
           (_isBook || _isAudio
               ? ReaderChapterOrder.instance.defaultStartIndex(
-                  _readerId,
+                  _contentId,
                   _allChapters,
                 )
               : 0);
@@ -2819,11 +2613,10 @@ class _DetailPageState extends State<DetailPage> {
         startIndex: startIndex,
         // 阅读器内「加入书架」沿用它：书架 key 需要 seriesId/kind 一致（#103）。
         shelfItem: widget.item,
-        downloads: ComicDownloads.instance,
       ),
       _ => ReaderPage(
         bookDetail: _bookDetail,
-        bookId: _readerId,
+        bookId: _contentId,
         title: widget.item.title,
         cover: widget.item.cover,
         readerStore: widget.readerStore,
@@ -2858,7 +2651,7 @@ class _DetailPageState extends State<DetailPage> {
   Future<CachedBook?> _cachedCatalogue() async {
     try {
       return await (widget.chapterCache ?? ChapterCacheStore.instance)
-          .cachedBook(_readerId);
+          .cachedBook(_contentId);
     } catch (_) {
       return null;
     }
@@ -2926,7 +2719,7 @@ Future<void> openBookDetail(
     );
     return;
   }
-  if (!PluginManager.instance.usesCore(item.source)) {
+  if (PluginManager.instance.sourceSeparationEnabled) {
     final plugin = PluginManager.instance.resolvePluginForItemSource(
       item.source,
     );
@@ -2955,22 +2748,22 @@ Future<void> openBookDetail(
             appBar: AppBar(
               title: Text(item.title.isNotEmpty ? item.title : '作品详情'),
             ),
-            body: Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text('原书源 ${item.source} 不可用，请安装或启用后重新打开'),
-                  TextButton(
-                    onPressed: () => Navigator.push<void>(
-                      routeCtx,
-                      MaterialPageRoute(
-                        builder: (_) => const PluginManagerPage(),
-                      ),
+            body: PluginSourceUnavailableView(
+              featureLabel: '作品详情与目录',
+              onRecovered: (recovered) {
+                Navigator.pushReplacement<void, void>(
+                  routeCtx,
+                  MaterialPageRoute<void>(
+                    builder: (_) => PluginNovelDetailPage(
+                      plugin: recovered,
+                      bookId: bookId,
+                      initialTitle: item.title,
+                      initialItem: discoverItem,
+                      channelId: channelId,
                     ),
-                    child: const Text('管理插件'),
                   ),
-                ],
-              ),
+                );
+              },
             ),
           ),
         ),
