@@ -1,434 +1,435 @@
-part of 'library_page.dart';
+import '../services/drama_feature_preferences.dart';
+import '../widgets/tablet_layout.dart';
+import '../widgets/theme_backdrop.dart';
 
-const double _classicTouchTarget = 48;
+import 'dart:async';
 
-/// Three-layout controls ported from f329399's library_shelf_widgets.dart.
-enum _ClassicMenuAction {
-  importBook('导入图书', LucideIcons.plus),
-  cachedBooks('离线缓存', LucideIcons.download),
-  switchGrid('切换为宫格', LucideIcons.layout_grid, BookshelfLayout.grid),
-  switchDouble('切换为双列', LucideIcons.columns_2, BookshelfLayout.doubleColumn),
-  switchList('切换为列表', LucideIcons.list, BookshelfLayout.list),
-  filter('排序与筛选', Icons.filter_list),
-  categories('分类与分组', LucideIcons.folder),
-  clearFilters('清除筛选', Icons.filter_alt_off_outlined),
-  edit('编辑书架', LucideIcons.pencil),
-  clearHistory('清空历史', LucideIcons.trash);
+import 'package:cupertino_ui/cupertino_ui.dart';
 
-  const _ClassicMenuAction(this.label, this.icon, [this.layout]);
-  final String label;
-  final IconData icon;
-  final BookshelfLayout? layout;
-}
+import '../services/sync/multi_device_sync_service.dart';
 
-class _ClassicTabButton extends StatelessWidget {
-  const _ClassicTabButton({
-    super.key,
-    required this.label,
-    required this.selected,
-    required this.palette,
-    required this.onTap,
-    required this.width,
-  });
+import 'package:flutter/foundation.dart';
+import 'package:flutter/rendering.dart' show ScrollDirection;
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_lucide/flutter_lucide.dart';
 
-  final String label;
-  final bool selected;
-  final HomePalette palette;
-  final VoidCallback onTap;
-
-  /// The reserved width of the tab.
-  ///
-  /// A tab label is 18sp when selected and 15sp otherwise. Without a
-  /// reserved width the tab would change width the moment the selection
-  /// moves, the whole row would shift under the finger, and the tabs would
-  /// visibly jump on every swipe. The label is centred inside the reserved
-  /// width instead.
-  final double width;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    button: true,
-    selected: selected,
-    child: InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(10),
-      child: SizedBox(
-        width: width,
-        child: Padding(
-          // 上下 2 → 1、标签与下划线间距 5 → 4（issue #478）：只削掉浮量，
-          // 下划线仍占固定 3dp，滑动时的高度基准不变。
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // The label is centred in the reserved width, so the text can
-              // change size without moving the tab.
-              Center(
-                child: Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: selected ? 18 : 15,
-                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                    letterSpacing: -.3,
-                    color: selected ? palette.ink : palette.muted,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 4),
-              // The underline is drawn once for the whole row now, so it can
-              // slide between tabs instead of each tab fading its own in.
-              SizedBox(width: 26, height: 3),
-            ],
-          ),
-        ),
-      ),
-    ),
-  );
-}
-
-class _ClassicLayoutSegments extends StatelessWidget {
-  const _ClassicLayoutSegments({
-    required this.current,
-    required this.palette,
-    required this.onChanged,
-  });
-
-  final BookshelfLayout current;
-  final HomePalette palette;
-  final ValueChanged<BookshelfLayout> onChanged;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(3),
-    decoration: BoxDecoration(
-      color: palette.soft,
-      borderRadius: BorderRadius.circular(ShelfTokens.radiusButton),
-      border: Border.all(color: palette.line, width: .5),
-    ),
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        for (final layout in BookshelfLayout.values)
-          Tooltip(
-            message: layout.menuLabel,
-            excludeFromSemantics: true,
-            child: Semantics(
-              button: true,
-              selected: layout == current,
-              label: layout.menuLabel,
-              onTap: () => onChanged(layout),
-              excludeSemantics: true,
-              child: InkWell(
-                key: Key('shelf-layout-${layout.segmentKey}'),
-                onTap: () => onChanged(layout),
-                borderRadius: BorderRadius.circular(9),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(
-                    minWidth: _classicTouchTarget,
-                    minHeight: _classicTouchTarget,
-                  ),
-                  child: Center(
-                    child: Container(
-                      width: 34,
-                      height: 30,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: layout == current
-                            ? HomePalette.accentOf(
-                                context,
-                              ).withValues(alpha: .15)
-                            : Colors.transparent,
-                        borderRadius: BorderRadius.circular(9),
-                      ),
-                      child: Icon(
-                        layout.menuIcon,
-                        size: 17,
-                        color: layout == current
-                            ? HomePalette.accentOf(context)
-                            : palette.muted,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-      ],
-    ),
-  );
-}
-
-/// 手机选择器与宽屏分段控件共用版式状态和持久化入口。
-class _ClassicLayoutPicker extends StatelessWidget {
-  const _ClassicLayoutPicker({
-    required this.current,
-    required this.palette,
-    required this.onChanged,
-  });
-
-  final BookshelfLayout current;
-  final HomePalette palette;
-  final ValueChanged<BookshelfLayout> onChanged;
-
-  static String labelOf(BookshelfLayout layout) => switch (layout) {
-    BookshelfLayout.grid => '宫格',
-    BookshelfLayout.doubleColumn => '双列',
-    BookshelfLayout.list => '列表',
-  };
-
-  Future<void> _showLayouts(BuildContext context) async {
-    final anchor = context.findRenderObject()! as RenderBox;
-    final overlay =
-        Navigator.of(context).overlay!.context.findRenderObject()! as RenderBox;
-    final rect =
-        anchor.localToGlobal(Offset.zero, ancestor: overlay) & anchor.size;
-    final labelStyle = TextStyle(fontSize: 14, color: palette.ink);
-    final labelPainter = TextPainter(
-      text: TextSpan(
-        text: labelOf(BookshelfLayout.doubleColumn),
-        style: labelStyle,
-      ),
-      textDirection: Directionality.of(context),
-      textScaler: MediaQuery.textScalerOf(context),
-    )..layout();
-    // Padding + check lane + gap + icon lane + gap; labels are all two glyphs.
-    final menuWidth = 24 + 18 + 8 + 16 + 10 + labelPainter.width + 16;
-    labelPainter.dispose();
-    final selected = await showMenu<BookshelfLayout>(
-      context: context,
-      position: RelativeRect.fromSize(rect, overlay.size),
-      color: palette.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: palette.line, width: .6),
-      ),
-      elevation: 4,
-      constraints: BoxConstraints.tightFor(width: menuWidth),
-      menuPadding: const EdgeInsets.symmetric(vertical: 4),
-      items: [
-        for (final layout in BookshelfLayout.values)
-          PopupMenuItem(
-            key: Key('shelf-layout-${layout.segmentKey}'),
-            value: layout,
-            height: 44,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: Semantics(
-              selected: layout == current,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  SizedBox(
-                    width: 18,
-                    child: layout == current
-                        ? Icon(Icons.check, size: 18, color: palette.ink)
-                        : null,
-                  ),
-                  const SizedBox(width: 8),
-                  SizedBox(
-                    width: 16,
-                    child: Icon(layout.menuIcon, size: 16, color: palette.ink),
-                  ),
-                  const SizedBox(width: 10),
-                  Flexible(child: Text(labelOf(layout), style: labelStyle)),
-                ],
-              ),
-            ),
-          ),
-      ],
-    );
-    if (selected != null && context.mounted) onChanged(selected);
+import '../models/media_item.dart';
+import '../models/shelf_categories.dart';
+import '../models/shelf_identity.dart';
+import '../models/shelf_view_state.dart';
+import '../models/shuqi_book.dart';
+import '../services/app_log.dart';
+import '../services/app_style_tokens.dart';
+import '../services/app_theme.dart';
+import '../services/theme_package.dart';
+import '../services/book_open_preferences.dart';
+import '../services/book_epub_export.dart';
+import '../services/book_updates.dart';
+import '../services/chapter_cache_store.dart';
+import '../services/cached_library.dart';
+import '../services/shell_visibility.dart';
+import '../services/classic_shelf_layout.dart';
+import '../services/connectivity_status.dart';
+import '../services/desktop_platform.dart';
+import '../services/imported_book_store.dart';
+import '../services/last_read_launcher.dart';
+import '../services/legado_reader_bridge.dart';
+import '../services/legado_source_store.dart';
+import '../services/platform_capabilities.dart';
+import '../services/haptic_preferences.dart';
+import '../services/library_store.dart';
+import '../services/media_history_store.dart';
+import '../services/plugin_manager.dart';
+import '../services/rss_reader_bridge.dart';
+import '../services/shelf_group_store.dart';
+import '../services/shelf_projection.dart';
+import '../services/shelf_store.dart';
+import '../services/shelf_view_store.dart';
+import '../services/txt_text_pipeline.dart';
+import '../services/update_check_gate.dart';
+import '../widgets/bookshelf_card.dart';
+import '../widgets/desktop_shell_scope.dart';
+import '../widgets/home/home_chip.dart';
+import '../widgets/home/home_design.dart';
+import '../widgets/root_back_coordinator.dart';
+import '../widgets/shelf/book_collection_tiles.dart';
+import '../widgets/shelf/shelf_book_edit_sheet.dart';
+import '../widgets/shelf/shelf_collection_view.dart';
+import '../widgets/shelf/shelf_design.dart';
+import '../widgets/shelf/shelf_empty.dart';
+import '../widgets/shelf/shelf_group_strip.dart';
+import '../widgets/shelf/shelf_groups_sheet.dart';
+import '../widgets/shelf/shelf_kind_filter.dart';
+import '../widgets/shelf/shelf_performance_scope.dart';
+import '../widgets/shelf/shelf_search_bar.dart';
+import '../widgets/tab_swipe_area.dart';
+import '../widgets/sliding__updateShelfSearch(String query) {
+    if (_shelfSearchQuery == query) return;
+    setState(() => _shelfSearchQuery = query);
   }
 
-  @override
-  Widget build(BuildContext context) => Tooltip(
-    message: '切换版式',
-    child: _ClassicToolbarPill(
-      key: const Key('shelf-layout-picker'),
-      palette: palette,
-      onTap: () => unawaited(_showLayouts(context)),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            current.menuIcon,
-            size: ShelfTokens.iconInline,
-            color: palette.muted,
-          ),
-          const SizedBox(width: 5),
-          Text(
-            labelOf(current),
-            style: TextStyle(
-              fontSize: ShelfTokens.subtitle,
-              fontWeight: FontWeight.w500,
-              color: palette.ink,
-            ),
-          ),
-          const SizedBox(width: 2),
-          Icon(LucideIcons.chevron_down, size: 13, color: palette.muted),
-        ],
-      ),
-    ),
-  );
-}
+  void _clearShelfSearch() {
+    _shelfSearchController.clear();
+    setState(() => _shelfSearchQuery = '');
+  }
 
-/// 经典书架工具栏的分组胶囊：与「今日已读」胶囊同款外形，也是分组入口
-/// （点开就是现有的分类弹层）。选中分组时用强调色描边与文字，长分组名
-/// 只省略不折行，不会把工具栏挤高一行。
-class _ClassicGroupChip extends StatelessWidget {
-  const _ClassicGroupChip({
-    super.key,
-    required this.label,
-    required this.active,
-    required this.palette,
-    required this.onTap,
-    this.showChevron = false,
-  });
+  Future<void> _selectCategory(String category) async {
+    await _persist(
+      () => ShelfViewStore.instance.setCategoryOf(_scope, category),
+      message: '分类已更新，但未能保存',
+    );
+  }
 
-  final String label;
-  final bool active;
-  final HomePalette palette;
-  final VoidCallback onTap;
+  bool get _hasShelfSearch => _shelfSearchQuery.trim().isNotEmpty;
 
-  final bool showChevron;
+  String? _groupNameForKey(String contentKey) {
+    final store = ShelfGroupStore.instance;
+    if (!store.isReady) return null;
+    final group = store.groupOfKey(contentKey);
+    if (group == ShelfCategory.unfiled) return null;
+    return store.nameOf(group);
+  }
 
-  @override
-  Widget build(BuildContext context) {
-    final accent = active && !palette.eink;
-    return Semantics(
-      button: true,
-      selected: active,
-      label: '书架分组：$label',
-      onTap: onTap,
-      excludeSemantics: true,
-      child: Tooltip(
-        message: '书架分组：$label',
-        triggerMode: TooltipTriggerMode.manual,
-        child: _ClassicToolbarPill(
-          palette: palette,
-          active: active,
-          onTap: onTap,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                LucideIcons.folder,
-                size: ShelfTokens.iconInline,
-                color: accent ? HomePalette.accentOf(context) : palette.muted,
-              ),
-              const SizedBox(width: 5),
-              Flexible(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: ShelfTokens.subtitle,
-                    fontWeight: FontWeight.w500,
-                    color: accent ? HomePalette.accentOf(context) : palette.ink,
-                  ),
-                ),
-              ),
-              if (showChevron) ...[
-                const SizedBox(width: 2),
-                Icon(
-                  LucideIcons.chevron_down,
-                  size: 13,
-                  color: accent ? HomePalette.accentOf(context) : palette.muted,
-                ),
-              ],
-            ],
-          ),
-        ),
+  bool get _allSelectedPinned {
+    final selected = _selectedShelfEntries;
+    return selected.isNotEmpty && selected.every((entry) => entry.pinned);
+  }
+
+  List<_ShelfEntry> get _selectedShelfEntries {
+    final source = _tab == 2 ? _collection : _shelf;
+    return [
+      for (final entry in source)
+        if (_selected.contains(entry.selectionKey)) entry,
+    ];
+  }
+
+  Future<void> _togglePinSelected() async {
+    final selected = _selectedShelfEntries;
+    if (selected.isEmpty) return;
+    final pin = !selected.every((entry) => entry.pinned);
+    final keys = [for (final entry in selected) ShelfStore.keyOf(entry.item)];
+    try {
+      await ShelfStore.instance.setPinnedKeys(keys, pinned: pin);
+      if (!mounted) return;
+      _exitEdit();
+      _showSnack(
+        pin ? '已置顶 ${selected.length} 本' : '已取消置顶 ${selected.length} 本',
+      );
+    } catch (_) {
+      if (mounted) _showSnack('更新置顶状态失败，请重试');
+    }
+  }
+
+  Future<void> _togglePinSingle(_ShelfEntry entry) async {
+    try {
+      final pinned = await ShelfStore.instance.togglePin(entry.item);
+      if (mounted) {
+        _showSnack(pinned ? '已置顶《${entry.title}》' : '已取消置顶《${entry.title}》');
+      }
+    } catch (_) {
+      if (mounted) _showSnack('更新置顶状态失败，请重试');
+    }
+  }
+
+  Future<void> _editSelectedBookInfo() async {
+    final selected = _selectedShelfEntries;
+    if (selected.length != 1) return;
+    final target = selected.single;
+    _exitEdit();
+    await _editBookInfo(target);
+  }
+
+  Future<void> _editBookInfo(_ShelfEntry entry) async {
+    final record =
+        ShelfStore.instance.recordOf(entry.item) ?? entry.toShelfRecord();
+    try {
+      final saved = await showShelfBookEditSheet(context, record: record);
+      if (saved && mounted) {
+        _load();
+        _showSnack('已保存书籍信息');
+      }
+    } catch (error) {
+      if (mounted) {
+        _showSnack(error is FormatException ? error.message : '保存失败，请重试');
+      }
+    }
+  }
+
+  Future<void> _openBookQuickActions(_ShelfEntry entry) async {
+    if (_editing || _tab == 1) return;
+    final groupName = _groupNameForKey(entry.contentKey);
+    final action = await showShelfBookQuickActions(
+      context,
+      item: entry.item,
+      pinned: entry.pinned,
+      groupName: groupName,
+    );
+    if (!mounted || action == null) return;
+    switch (action) {
+      case ShelfQuickAction.pinToggle:
+        await _togglePinSingle(entry);
+      case ShelfQuickAction.editInfo:
+        await _editBookInfo(entry);
+      case ShelfQuickAction.moveCategory:
+        await _moveSingleToCategory(entry);
+      case ShelfQuickAction.exportEpub:
+        await _exportImportedBookEpub(entry.item.id);
+      case ShelfQuickAction.remove:
+        await _removeSingleFromShelf(entry);
+    }
+  }
+
+  Future<void> _exportImportedBookEpub(String bookId) async {
+    if (_exportingImportedEpub || !ImportedBookStore.isLocalBookId(bookId)) {
+      return;
+    }
+    _exportingImportedEpub = true;
+    _showSnack('正在从本地章节生成 EPUB…');
+    final exporter = BookEpubExport(sink: const PlatformEpubSink());
+    try {
+      final source = await loadImportedBookEpubSource(
+        ImportedBookStore.instance,
+        bookId,
+      );
+      if (source == null) {
+        _showSnack('导出失败：找不到可用的本地 TXT / EPUB 章节');
+        return;
+      }
+      await exporter.start(
+        bookId: source.book.id,
+        title: source.book.title,
+        author: source.book.author,
+        directoryLoader: (_) async => source.chapters,
+        chapterLoader: (chapter) async =>
+            source.chapterBodies[chapter.itemId] ??
+            (throw StateError('本地章节正文不可用')),
+        sourceResources: source.resources,
+        coverBytes: source.coverBytes,
+        coverExtension: source.coverExtension,
+      );
+      final message = exporter.value.message;
+      if (message != null) _showSnack(message);
+    } catch (_) {
+      _showSnack('导出失败：本地书籍读取失败，未写入文件');
+    } finally {
+      exporter.dispose();
+      _exportingImportedEpub = false;
+    }
+  }
+
+  Future<void> _moveSingleToCategory(_ShelfEntry entry) async {
+    final store = ShelfGroupStore.instance;
+    if (!store.isReady) {
+      _showSnack('分类暂不可用，请稍后再试');
+      return;
+    }
+    final category = await chooseShelfCategory(
+      context,
+      store: store,
+      selected: store.groupOfKey(entry.contentKey),
+      reduceMotion: _reduceMotion,
+    );
+    if (!mounted || category == null) return;
+    try {
+      await store.assignKeys([entry.contentKey], category);
+      if (mounted) _showSnack('已移至「${store.nameOf(category)}」');
+    } catch (error) {
+      if (mounted) {
+        _showSnack(error is FormatException ? error.message : '移动分类失败，请重试');
+      }
+    }
+  }
+
+  Future<void> _removeSingleFromShelf(_ShelfEntry entry) async {
+    setState(() {
+      _selected
+        ..clear()
+        ..add(entry.selectionKey);
+    });
+    await _removeFromShelf();
+  }
+
+  Widget _buildShelfGroupStrip(int tab) {
+    final store = ShelfGroupStore.instance;
+    if (tab != 0 ||
+        _editing ||
+        !store.isReady ||
+        (store.groups.isEmpty && _shelf.isEmpty)) {
+      return const SizedBox.shrink();
+    }
+    final counts = <String, int>{};
+    var unfiledCount = 0;
+    for (final entry in _shelf) {
+      if (!DramaFeaturePreferences.allowsKind(entry.item.kind)) continue;
+      final group = store.groupOfKey(entry.contentKey);
+      if (group == ShelfCategory.unfiled) {
+        unfiledCount++;
+      } else {
+        counts[group] = (counts[group] ?? 0) + 1;
+      }
+    }
+    final total = _shelf
+        .where((e) => DramaFeaturePreferences.allowsKind(e.item.kind))
+        .length;
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: ShelfGroupStrip(
+        selected: _categoryForTab(tab),
+        groups: store.groups,
+        counts: counts,
+        totalCount: total,
+        unfiledCount: unfiledCount,
+        onSelect: _selectCategory,
+        onManage: _openCategorySheet,
       ),
     );
   }
-}
 
-/// Keep ink on the visible capsule and let Material pad the touch target.
-class _ClassicToolbarPill extends StatelessWidget {
-  const _ClassicToolbarPill({
-    super.key,
-    required this.palette,
-    required this.onTap,
-    required this.child,
-    this.active = false,
-  });
-
-  final HomePalette palette;
-  final VoidCallback onTap;
-  final Widget child;
-  final bool active;
-
-  @override
-  Widget build(BuildContext context) {
-    final accent = active && !palette.eink;
-    return TextButton(
-      onPressed: onTap,
-      clipBehavior: Clip.antiAlias,
-      style: TextButton.styleFrom(
-        backgroundColor: palette.soft,
-        foregroundColor: accent ? HomePalette.accentOf(context) : palette.ink,
-        minimumSize: const Size(_classicTouchTarget, 0),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-        visualDensity: VisualDensity.standard,
-        tapTargetSize: MaterialTapTargetSize.padded,
-        shape: const StadiumBorder(),
-        side: palette.eink || active
-            ? BorderSide(
-                color: accent ? HomePalette.accentOf(context) : palette.line,
-              )
-            : BorderSide.none,
-      ),
-      child: child,
+  Widget _buildShelfSearchBar(int tab) {
+    if (_editing || tab == 1) return const SizedBox.shrink();
+    return ShelfSearchBar(
+      visible: _shelfSearchOpen,
+      controller: _shelfSearchController,
+      focusNode: _shelfSearchFocusNode,
+      onChanged: _updateShelfSearch,
+      onClear: _clearShelfSearch,
+      onClose: _toggleShelfSearch,
     );
   }
-}
 
-class _ClassicEmptyNotice extends StatelessWidget {
-  const _ClassicEmptyNotice({
-    required this.icon,
-    required this.title,
-    this.message,
-    this.actionLabel,
-    this.actionKey,
-    this.onAction,
-    this.onCachedBooks,
-    this.headerHeight = 0,
-  });
-
-  final IconData icon;
-  final String title;
-  final String? message;
-  final String? actionLabel;
-  final Key? actionKey;
-  final VoidCallback? onAction;
-  final VoidCallback? onCachedBooks;
-
-  /// 列表上方的动态头部高度（筛选状态栏 / 缓存扫描行）。空态锚点以固定
-  /// 头部（tab + toolbar）为基准：动态头部把内容区下推 X、高度压缩 X，
-  /// Align(−0.2) 锚点随之多沉 0.6X，比无动态头部的界面低 0.6 ×
-  /// headerHeight。补偿用底部垫空隙实现（见 build 注释），与屏高无关，
-  /// 且不能用 LayoutBuilder 换算 —— SliverFillRemaining 会查询
-  /// intrinsic dimensions，LayoutBuilder 不支持。
-  final double headerHeight;
-
-  @override
-  Widget build(BuildContext context) {
+  Widget? _itemActionButton(_ShelfEntry entry) {
+    if (_editing || _tab == 1) return null;
     final palette = HomePalette.of(context);
-    final largeText = MediaQuery.textScalerOf(context).scale(1) > 1.4;
-    final sectionPadding = largeText ? 8.0 : ShelfTokens.screenPadding;
-    final iconSize = largeText ? 24.0 : 48.0;
-    final iconPadding = largeText ? 8.0 : 20.0;
-    final titleGap = largeText ? 6.0 : 18.0;
-    final messageGap = largeText ? 2.0 : 6.0;
-    final actionGap = largeText ? 6.0 : 20.0;
-    final cachedBooksGap = largeText ? 2.0 : 10.0;
-    // Slightly above the geometric center: the header (tabs + toolbar) already
-    // occupies ~110dp, so a plain Center would sink the notice below the
-    // screen's visual center.
-    //
-    // Compensation geometry: the dynamic rows push the -0.2 anchor down by
-    // 0.6 × headerHeight. Padding the block by P at the bottom lifts the
+    return IconButton(
+      key: Key('shelf-item-actions-${entry.contentKey}'),
+      tooltip: '书籍操作',
+      onPressed: () => unawaited(_openBookQuickActions(entry)),
+      visualDensity: VisualDensity.compact,
+      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+      padding: EdgeInsets.zero,
+      icon: Icon(Icons.more_vert, size: 18, color: palette.muted),
+    );
+  }
+
+  void _showSnack(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _persist(
+    Future<void> Function() action, {
+    String message = '设置已更新，但未能保存',
+  }) async {
+    try {
+      await action();
+    } catch (_) {
+      _showSnack(message);
+    }
+  }
+
+  Future<void> _openViewSheet({
+    ShelfViewTarget target = ShelfViewTarget.all,
+  }) async {
+    final view = ShelfViewStore.instance;
+    await showJellySheet<void>(
+      context: context,
+      reduceMotion: _reduceMotion,
+      heightFactor: .86,
+      builder: (sheet) => ListenableBuilder(
+        listenable: view,
+        builder: (context, _) => SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+          child: ShelfViewOptions(
+            target: target,
+            mode: view.mode,
+            onModeChanged: (mode) =>
+                _persist(() => view.setMode(mode), message: '布局已更新，但未能保存'),
+            density: view.state.density,
+            onDensityChanged: (density) =>
+                _persist(() => view.setGridDensity(density)),
+            preferences: view.shelfPreferences,
+            onPreferencesChanged: (preferences) =>
+                _persist(() => view.setShelfPreferences(preferences)),
+            gridViewport: _gridViewport,
+            onShowLayoutOptions: target == ShelfViewTarget.collection
+                ? () {
+                    Navigator.pop(sheet);
+                    unawaited(_openViewSheet());
+                  }
+                : null,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openFilterSheet() async {
+    final view = ShelfViewStore.instance;
+    await showJellySheet<void>(
+      context: context,
+      reduceMotion: _reduceMotion,
+      heightFactor: .82,
+      builder: (sheet) => ListenableBuilder(
+        listenable: view,
+        builder: (context, _) => SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+          child: ShelfFilterOptions(
+            sort: view.state.sort,
+            reading: view.state.filter,
+            source: view.state.source,
+            cachedAvailable: _cacheScanComplete,
+            onSort: (value) => _persist(() => view.setSort(value)),
+            onReading: (value) => _persist(() => view.setFilter(value)),
+            onSource: (value) => _persist(() => view.setSource(value)),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openCategorySheet() async {
+    final store = ShelfGroupStore.instance;
+    final scope = _scope;
+    final items = [for (final entry in _entriesForScope(scope)) entry.item];
+    final result = await showShelfGroupsSheet(
+      context,
+      store: store,
+      selected: _categoryForSheet,
+      reduceMotion: _reduceMotion,
+      items: items,
+    );
+    if (!mounted || result == null || !store.isReady) return;
+    await _persist(
+      () => ShelfViewStore.instance.setCategoryOf(scope, result),
+      message: '分类已更新，但未能保存',
+    );
+  }
+
+  Future<void> _clearFilters() async {
+    final view = ShelfViewStore.instance;
+    await _persist(() => view.setSort(ShelfSort.recentRead));
+    await _persist(() => view.setFilter(ShelfReadingFilter.all));
+    await _persist(() => view.setSource(ShelfSourceFilter.all));
+    await _persist(() => view.setCategoryOf(_scope, ShelfCategory.all));
+    if (mounted && _tab == 2) setState(() => _collectionFilter = null);
+    if (mounted && _tab == 0 && _shelfKindFilter != null) {
+      setState(() => _shelfKindFilter = null);
+    }
+    if (mounted && (_shelfSearchQuery.isNotEmpty || _shelfSearchOpen)) {
+      _shelfSearchController.clear();
+      setState(() {
+        _shelfSearchQuery = '';
+        _shelfSearchOpen = false;
+      });
+    }
+  }
+
+  Future<void> _openMoreMenu(BuildContext anchor) async {
+    final action = await showGlassMenu<_MenuAction>(
+      context; the
     // notice's own center by P/2 − 0.1P = 0.4P (the 0.1 factor comes from
     // the -0.2 alignment scaling with block height), so 0.4P = 0.6 ×
     // headerHeight → P = 1.5 × headerHeight restores the exact same
