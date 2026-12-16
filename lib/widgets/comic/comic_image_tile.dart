@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_lucide/flutter_lucide.dart';
 
@@ -21,12 +19,10 @@ import '../reader/eink_image_provider.dart';
 @visibleForTesting
 ImageProvider<Object> defaultComicImageProvider(ComicImage image) =>
     ResizeImage(
-      image.localPath == null
-          ? NetworkImage(
-              image.url,
-              headers: image.headers.isEmpty ? null : image.headers,
-            )
-          : FileImage(File(image.localPath!)),
+      NetworkImage(
+        image.url,
+        headers: image.headers.isEmpty ? null : image.headers,
+      ),
       width: 2048,
       height: 8192,
       policy: ResizeImagePolicy.fit,
