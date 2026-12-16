@@ -89,14 +89,23 @@ class PluginCapabilityDegradedView extends StatelessWidget {
                 children: [
                   FilledButton.tonalIcon(
                     onPressed: () async {
-                      await PluginManager.instance.setActiveSource(null);
-                      await LegadoSourceStore.instance.setActiveSource(null);
+                      if (PluginManager.instance.sourceSeparationEnabled) {
+                        await LegadoSourceStore.instance.setActiveSource(null);
+                        await PluginManager.instance
+                            .recoverDefaultOfficialPlugin();
+                      } else {
+                        await PluginManager.instance.setActiveSource(null);
+                      }
                       if (context.mounted && Navigator.canPop(context)) {
                         Navigator.pop(context);
                       }
                     },
                     icon: const Icon(Icons.restore),
-                    label: const Text('切回内置默认'),
+                    label: Text(
+                      PluginManager.instance.sourceSeparationEnabled
+                          ? '切回默认官方插件'
+                          : '切回内置默认',
+                    ),
                   ),
                   if (onSwitchSource != null)
                     OutlinedButton.icon(
