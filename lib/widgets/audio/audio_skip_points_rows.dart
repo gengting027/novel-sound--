@@ -1,14 +1,10 @@
-import 'package:flutter_lucide/flutter_lucide.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_lucide/flutter_lucide.dart';
 
 import '../../services/audio_playback_choice.dart';
 import '../home/home_design.dart';
-import '../home/home_sheet.dart';
-import '../settings/settings_presentation.dart';
-import '../settings/settings_widgets.dart';
-import 'audio_quick_rows.dart';
 
-/// 播放设置面板里的「跳过片头 / 跳过片尾」两行。
+/// 更多面板里的「跳过片头 / 跳过片尾」两行。
 ///
 /// 官方 `du`/`dq` 是「跳过片头 / 跳过片尾」，`e8`/`e9`/`e_` 是设置成功的提示，
 /// 说明这是**按书**保存的偏好。默认 0 秒（不跳）。
@@ -46,12 +42,6 @@ class AudioSkipPointsRows extends StatelessWidget {
             ),
           ),
         ),
-        Divider(
-          height: 1,
-          indent: 48,
-          endIndent: 16,
-          color: palette.line.withValues(alpha: palette.eink ? 0.9 : 0.55),
-        ),
         _row(
           context: context,
           palette: palette,
@@ -79,31 +69,39 @@ class AudioSkipPointsRows extends StatelessWidget {
     required int seconds,
     required ValueChanged<int> onPicked,
   }) {
-    final active = seconds > 0;
-    return SettingsRow(
+    return ListTile(
       key: key,
-      icon: icon,
-      title: title,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+      leading: Container(
+        width: 38,
+        height: 38,
+        decoration: BoxDecoration(
+          color: palette.ink.withValues(alpha: 0.06),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Icon(icon, size: 20, color: palette.ink),
+      ),
+      title: Text(
+        title,
+        style: TextStyle(
+          fontWeight: FontWeight.w600,
+          fontSize: 15,
+          color: palette.ink,
+        ),
+      ),
+      subtitle: Text(
+        seconds == 0 ? '不跳过' : '$title $seconds 秒',
+        style: TextStyle(fontSize: 12.5, color: palette.muted),
+      ),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
-            active ? '$seconds 秒' : '关闭',
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: active ? FontWeight.w600 : FontWeight.w400,
-              color: active ? palette.accentText : palette.muted,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
+            seconds == 0 ? '关闭' : '$seconds 秒',
+            style: TextStyle(fontSize: 13, color: palette.muted),
           ),
-          const SizedBox(width: 4),
-          Icon(
-            LucideIcons.chevron_right,
-            size: 18,
-            color: palette.eink
-                ? palette.ink
-                : palette.muted.withValues(alpha: 0.7),
-          ),
+          const SizedBox(width: 2),
+          Icon(LucideIcons.chevron_right, size: 14, color: palette.muted),
         ],
       ),
       onTap: () => _pick(context, title, seconds, onPicked),
@@ -116,79 +114,42 @@ class AudioSkipPointsRows extends StatelessWidget {
     int current,
     ValueChanged<int> onPicked,
   ) async {
-    var picked = await showHomeSheet<int>(
+    var picked = await showModalBottomSheet<int>(
       context: context,
-      title: title,
-      contentPadding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
-      children: [
-        Builder(
-          builder: (sheetContext) {
-            final palette = HomePalette.of(sheetContext);
-            final radius = AudioQuickRows.cardRadiusOf(sheetContext, palette);
-            final dividerColor = palette.line.withValues(
-              alpha: palette.eink ? 0.9 : 0.55,
-            );
-            final rows = <Widget>[
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(title: Text(title)),
               for (final value in options)
-                SettingsRow(
-                  title: value == 0 ? '关闭（不跳过）' : '$value 秒',
+                ListTile(
+                  title: Text(value == 0 ? '关闭（不跳过）' : '$value 秒'),
                   trailing: value == current
                       ? Icon(
                           LucideIcons.check,
-                          size: 18,
-                          color: palette.accentText,
+                          color: HomePalette.accentOf(context),
                         )
                       : null,
-                  showChevron: false,
-                  onTap: () => Navigator.pop(sheetContext, value),
+                  onTap: () => Navigator.pop(context, value),
                 ),
-              SettingsRow(
-                title: '自定义秒数',
-                subtitle: options.contains(current) ? null : '$current 秒',
+              ListTile(
+                title: const Text('自定义秒数'),
+                subtitle: options.contains(current) ? null : Text('$current 秒'),
                 trailing: options.contains(current)
                     ? null
                     : Icon(
                         LucideIcons.check,
-                        size: 18,
-                        color: palette.accentText,
+                        color: HomePalette.accentOf(context),
                       ),
-                showChevron: false,
-                onTap: () => Navigator.pop(sheetContext, -1),
+                onTap: () => Navigator.pop(context, -1),
               ),
-            ];
-            return SettingsPresentation(
-              child: Material(
-                color: homeSheetCardColor(palette),
-                clipBehavior: Clip.antiAlias,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(radius),
-                  side: BorderSide(
-                    color: palette.eink
-                        ? Colors.black
-                        : palette.line.withValues(alpha: 0.7),
-                    width: 0.8,
-                  ),
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    for (var i = 0; i < rows.length; i++) ...[
-                      if (i > 0)
-                        Divider(
-                          height: 1,
-                          indent: 16,
-                          endIndent: 16,
-                          color: dividerColor,
-                        ),
-                      rows[i],
-                    ],
-                  ],
-                ),
-              ),
-            );
-          },
+              const SizedBox(height: 8),
+            ],
+          ),
         ),
-      ],
+      ),
     );
     if (picked == -1) {
       if (!context.mounted) return;
