@@ -11,7 +11,6 @@ import 'wic_heif_decoder.dart';
 Future<Uint8List> downloadChapterIllustration(
   http.Client client,
   String url, {
-  Map<String, String> headers = const {},
   Duration timeout = const Duration(seconds: 30),
   Duration chunkTimeout = const Duration(seconds: 30),
 }) async {
@@ -29,8 +28,7 @@ Future<Uint8List> downloadChapterIllustration(
   const limit = ChapterOfflineImages.maxImageBytes;
   try {
     final pending = client.send(
-      http.AbortableRequest('GET', uri, abortTrigger: abort.future)
-        ..headers.addAll(headers),
+      http.AbortableRequest('GET', uri, abortTrigger: abort.future),
     );
     final http.StreamedResponse response;
     try {
