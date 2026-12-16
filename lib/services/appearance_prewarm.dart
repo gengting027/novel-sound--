@@ -1,7 +1,6 @@
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'app_locale_service.dart';
 import 'app_theme.dart';
 import 'app_theme_style.dart';
 import 'renderer_capabilities.dart';
@@ -46,7 +45,6 @@ Future<void> primeAppearance({
           sp.get(themeTransitionEnabledKey) is bool
           ? sp.getBool(themeTransitionEnabledKey)!
           : true;
-      AppLocaleService.instance.loadFrom(sp);
     } catch (_) {
       // 读不到就沿用初值，行为与预热前一致。
     }
