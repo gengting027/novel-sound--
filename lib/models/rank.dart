@@ -1,365 +1,324 @@
-/// Rank catalogue and rank entries.
-///
-/// The catalogue (which ranks exist, and their sub-categories) is not an
-/// endpoint of its own: the upstream ships it inside the novel homepage
-/// response under `rank_with_category_data`. The entries come from
-/// `/api/v1/rank/{id}?algo_type=&rank_sub_info_id=`.
-///
-/// Note: how the catalogue and `algo_type` were established — see
-/// .agents/notes/implemented/feature/2026-09-11-discovery-pages.md
-library;
+// Mobile settings use the same restrained shell in both presentations.
+// Windows retains its embedded archive/classic layout and all actions share
+// the existing handlers.
+import 'dart:async';
 
-import 'media_item.dart';
+import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_lucide/flutter_lucide.dart';
+import 'package:url_launcher/url_launcher.dart';
 
-/// One rank in the catalogue, e.g. 巅峰榜.
-class RankTab {
-  const RankTab({
-    required this.name,
-    required this.algo,
-    this.subCategories = const [],
-  });
+import '../services/app_build_info.dart';
+import '../services/desktop_platform.dart' show isWindowsDesktop;
+import '../widgets/app_ui/app_ui_scope.dart';
+import '../widgets/home/home_design.dart';
+import '../widgets/settings/classic_settings_icons.dart';
+import '../widgets/settings/settings_adaptive.dart';
+import '../widgets/settings/settings_archive_page.dart';
+import '../widgets/settings/settings_presentation.dart';
+import '../widgets/settings/settings_widgets.dart';
+import '../widgets/wenku/wenku_ui.dart';
 
-  final String name;
+/// About page in the selected presentation: centered logo/name header, a short
+/// intro paragraph, then the version / updates / licences / source / feedback
+/// rows and the support card.
+class AboutPage extends StatelessWidget {
+  const AboutPage({super.key});
 
-  /// `rank_algo` upstream, passed back as `algo_type`.
-  final int algo;
-  final List<RankCategory> subCategories;
+  static const versionText = AppBuildInfo.version;
 
-  bool get isEmpty => name.isEmpty;
+  /// Bundled WeChat reward code (赞赏码), shown large in a dialog from the
+  /// support card. Copied from .github/wechat.png, the same image the repo's
+  /// FUNDING.yml points at.
+  static const _wechatRewardAsset = 'assets/images/wechat_reward.png';
 
-  /// Drama boards (短剧榜 / 漫剧榜) arrive in the same catalogue, but the
-  /// catalogue carries no kind field, so this follows the upstream rank
-  /// naming. Their entries are series, not books, and the novel
-  /// sub-categories do not apply to them.
-  bool get isDrama => isDramaName(name);
+  /// Pixel width of the bundled logo (assets/images/app_logo.webp). The logo
+  /// is displayed at 80dp, so it only needs re-decoding above 4× DPI; clamping
+  /// to the asset's real width keeps a high-DPI device from asking the decoder
+  /// to upscale a surface the asset does not have. Keep it in sync with
+  /// LOGO_SIZE in scripts/generate_app_icons.py.
+  static const _logoPixelWidth = 384;
 
-  static bool isDramaName(String name) =>
-      name.contains('短剧') || name.contains('漫剧');
-}
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final palette = HomePalette.of(context);
+    final scheme = theme.colorScheme;
+    final classic = AppUiScope.isClassic(context);
+    final mobile = !isWindowsDesktop;
 
-/// A rank sub-category, e.g. 全部 / 穿越 / 系统.
-class RankCategory {
-  const RankCategory({required this.name, required this.id});
-
-  final String name;
-
-  /// `info_id` upstream, passed back as `rank_sub_info_id`.
-  final int id;
-}
-
-/// One ranked work.
-class RankEntry {
-  const RankEntry({
-    required this.position,
-    this.id = '',
-    this.title = '',
-    this.cover = '',
-    this.author = '',
-    this.abstract = '',
-    this.category = '',
-    this.creationStatus = -1,
-    this.wordNumber = 0,
-    this.readCount = '',
-    this.kind = 'book',
-    this.seriesId = '',
-    this.tags = const [],
-  });
-
-  /// 1-based place in the list.
-  final int position;
-  final String id;
-  final String title;
-  final String cover;
-  final String author;
-  final String abstract;
-  final String category;
-  final int creationStatus;
-  final int wordNumber;
-  final String readCount;
-
-  /// 'book' | 'video' | 'manju' — mirrors MediaItem.kind. Drama-board
-  /// entries open the series detail instead of the book detail.
-  final String kind;
-
-  /// Series id for drama entries; the id DetailPage resolves content with.
-  final String seriesId;
-
-  /// 行副标题（`secondary_info_list` 的 content），与 [MediaItem.rankTags]
-  /// 同源——榜单响应的行里同样带「多人二刷 / 9320万热度」。
-  final List<String> tags;
-
-  bool get isEmpty => id.isEmpty && title.isEmpty;
-
-  String get statusLabel => switch (creationStatus) {
-    0 => '完结',
-    1 => '连载中',
-    4 => '停更',
-    _ => '',
-  };
-
-  String get metaLabel => [
-    if (author.isNotEmpty) author,
-    if (category.isNotEmpty) category,
-    if (statusLabel.isNotEmpty) statusLabel,
-  ].join(' · ');
-
-  /// The card shape used by the rank page and the homepage rank preview.
-  MediaItem toMediaItem() => MediaItem(
-    id: id,
-    title: title,
-    cover: cover,
-    author: author,
-    badge: category,
-    ep: '',
-    kind: kind,
-    seriesId: seriesId.isEmpty ? null : seriesId,
-    readCount: readCount,
-    creationStatus: creationStatus,
-    rankTags: tags,
-  );
-
-  Map<String, dynamic> toJson() => {
-    'position': position,
-    'id': id,
-    'title': title,
-    'cover': cover,
-    'author': author,
-    'abstract': abstract,
-    'category': category,
-    'creationStatus': creationStatus,
-    'wordNumber': wordNumber,
-    'readCount': readCount,
-    'kind': kind,
-    'seriesId': seriesId,
-    if (tags.isNotEmpty) 'tags': tags,
-  };
-
-  static RankEntry fromJson(Map<String, dynamic> map) => RankEntry(
-    position: map['position'] is int ? map['position'] as int : 0,
-    id: map['id'] is String ? map['id'] as String : '',
-    title: map['title'] is String ? map['title'] as String : '',
-    cover: map['cover'] is String ? map['cover'] as String : '',
-    author: map['author'] is String ? map['author'] as String : '',
-    abstract: map['abstract'] is String ? map['abstract'] as String : '',
-    category: map['category'] is String ? map['category'] as String : '',
-    creationStatus: map['creationStatus'] is int
-        ? map['creationStatus'] as int
-        : -1,
-    wordNumber: map['wordNumber'] is int ? map['wordNumber'] as int : 0,
-    readCount: map['readCount'] is String ? map['readCount'] as String : '',
-    kind: map['kind'] is String ? map['kind'] as String : 'book',
-    seriesId: map['seriesId'] is String ? map['seriesId'] as String : '',
-    tags: map['tags'] is List
-        ? List.unmodifiable((map['tags'] as List).map((e) => '$e'))
-        : const [],
-  );
-}
-
-/// A page of ranked works.
-class RankBoard {
-  const RankBoard({this.entries = const [], this.hasMore = false});
-
-  static const empty = RankBoard();
-
-  final List<RankEntry> entries;
-  final bool hasMore;
-
-  bool get isEmpty => entries.isEmpty;
-
-  Map<String, dynamic> toJson() => {
-    'hasMore': hasMore,
-    'entries': [for (final entry in entries) entry.toJson()],
-  };
-
-  static RankBoard fromJson(Map<String, dynamic> map) {
-    final rawEntries = map['entries'];
-    return RankBoard(
-      hasMore: map['hasMore'] == true,
-      entries: rawEntries is List
-          ? List.unmodifiable(
-              rawEntries.whereType<Map>().map(
-                (entry) => RankEntry.fromJson(Map<String, dynamic>.from(entry)),
-              ),
+    final content = ListView(
+      key: const ValueKey('about-scroll'),
+      padding: mobile
+          ? EdgeInsets.fromLTRB(
+              16 + MediaQuery.paddingOf(context).left,
+              12,
+              16 + MediaQuery.paddingOf(context).right,
+              24 + MediaQuery.paddingOf(context).bottom,
             )
-          : const [],
+          : featurePadding(context),
+      children: [
+        const _AboutLogo(),
+        const SizedBox(height: 12),
+        const _AboutHeading(),
+        const SizedBox(height: 16),
+        Text(
+          '什锦铺把小说、短剧、漫剧、漫画和听书聚到一起。'
+          '所有签名与解密都在你的手机本地完成，不依赖第三方服务。',
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: mobile ? palette.muted : scheme.onSurfaceVariant,
+            height: 1.7,
+          ),
+        ),
+        const SizedBox(height: 12),
+        // The archive page labels its info panel; the pre-#291 page put the
+        // grouped card straight under the intro paragraph.
+        if (!mobile && !classic) ...[
+          const SizedBox(height: 12),
+          const SettingsSection(title: '应用信息', code: 'FQAPP / ABOUT'),
+          const SizedBox(height: 14),
+        ],
+        const _AboutInfoCard(),
+        const SizedBox(height: 20),
+        const _SupportCard(),
+        const SizedBox(height: 24),
+        Center(
+          child: Text(
+            '仅限个人学习研究使用\n请遵守相关法律法规',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 12, color: palette.muted, height: 1.5),
+          ),
+        ),
+        const SizedBox(height: 8),
+      ],
+    );
+    if (mobile) {
+      final page = SettingsPresentation(
+        child: SettingsScaffold(
+          title: '关于',
+          showBack: Navigator.of(context).canPop(),
+          body: content,
+        ),
+      );
+      return classic ? page : WenkuScope(entrance: false, child: page);
+    }
+    return SettingsArchivePage(
+      title: '关于',
+      code: 'SYSTEM / ABOUT',
+      child: content,
+    );
+  }
+
+  /// 版本行点按：把版本号写进剪贴板，并用 SnackBar 明示已复制。
+  static void _copyVersion(BuildContext context) {
+    unawaited(Clipboard.setData(ClipboardData(text: AppBuildInfo.label)));
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('已复制版本号')));
+  }
+
+  /// 微信赞赏码弹窗：大图 + 一句扫码提示，点遮罩或「关闭」退出。
+  static Future<void> _showWechatReward(BuildContext context) {
+    final palette = HomePalette.of(context);
+    return showDialog<void>(
+      context: context,
+      builder: (context) => Dialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: Image.asset(
+                  _wechatRewardAsset,
+                  width: 240,
+                  height: 240,
+                  fit: BoxFit.contain,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                '微信扫一扫，赞赏作者',
+                style: TextStyle(fontSize: 14, color: palette.muted),
+              ),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: const Text('关闭'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
 
-/// The catalogue of available ranks plus their sub-categories.
-class RankCatalog {
-  const RankCatalog({
-    this.rankId = '',
-    this.tabs = const [],
-    this.categories = const [],
-  });
+/// 信息卡：版本（点按复制）、检查更新、开源许可、源码与反馈。
+class _AboutInfoCard extends StatelessWidget {
+  const _AboutInfoCard();
 
-  static const empty = RankCatalog();
+  /// Fixed chrome around the version row: card gutters, the 38dp icon tile (or
+  /// the 21dp archive glyph), the gaps and the trailing copy glyph/chevron.
+  static const _classicChrome = 16 + 16 + 38 + 12 + 12 + 6 + 15;
+  static const _archiveChrome = 16 + 16 + 21 + 12 + 8 + 8 + 14 + 6 + 15;
 
-  /// The rank list id, taken from the rank card's `cell_id_str`. The entries
-  /// endpoint requires it in its path: `algo` and `categoryId` alone are not
-  /// enough, and a placeholder id returns an empty list rather than an error.
-  final String rankId;
-  final List<RankTab> tabs;
+  static double _textWidth(BuildContext context, String text, TextStyle style) {
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: style),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    )..layout();
+    final width = painter.width;
+    painter.dispose();
+    return width;
+  }
 
-  /// Sub-categories that apply to every rank.
-  final List<RankCategory> categories;
-
-  bool get isEmpty => tabs.isEmpty && rankId.isEmpty;
-
-  Map<String, dynamic> toJson() => {
-    'rankId': rankId,
-    'tabs': [
-      for (final tab in tabs)
-        {
-          'name': tab.name,
-          'algo': tab.algo,
-          'subs': [
-            for (final category in tab.subCategories)
-              {'name': category.name, 'id': category.id},
-          ],
-        },
-    ],
-    'categories': [
-      for (final category in categories)
-        {'name': category.name, 'id': category.id},
-    ],
-  };
-
-  static RankCatalog? fromJson(Map<String, dynamic> map) {
-    final rankId = map['rankId'] is String ? map['rankId'] as String : '';
-    final tabs = <RankTab>[];
-    final rawTabs = map['tabs'];
-    if (rawTabs is List) {
-      for (final entry in rawTabs) {
-        if (entry is! Map) continue;
-        final name = entry['name'];
-        final algo = entry['algo'];
-        if (name is! String || name.isEmpty || algo is! int) continue;
-        final subs = <RankCategory>[];
-        final rawSubs = entry['subs'];
-        if (rawSubs is List) {
-          for (final sub in rawSubs) {
-            if (sub is! Map) continue;
-            final subName = sub['name'];
-            if (subName is! String || subName.isEmpty) continue;
-            subs.add(
-              RankCategory(
-                name: subName,
-                id: sub['id'] is int ? sub['id'] as int : 0,
-              ),
-            );
-          }
+  @override
+  Widget build(BuildContext context) {
+    final classic = AppUiScope.isClassic(context);
+    final scheme = Theme.of(context).colorScheme;
+    final palette = HomePalette.of(context);
+    final versionStyle = const TextStyle(fontSize: 13);
+    final titleStyle = const TextStyle(
+      fontSize: 15,
+      fontWeight: FontWeight.w600,
+    );
+    final muted = classic ? palette.muted : scheme.onSurfaceVariant;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // Keep the version inline while it and the row title fit; otherwise
+        // move it to the subtitle so 320dp / 2× text cannot overflow the row
+        // (the trailing row has natural width and cannot shrink).
+        final mobile = !isWindowsDesktop;
+        final chrome = mobile
+            ? 16 + 16 + (classic ? 40 : 20) + 12 + 12 + 8 + 16
+            : (classic ? _classicChrome : _archiveChrome);
+        final needed =
+            chrome +
+            _textWidth(context, '当前版本', titleStyle) +
+            _textWidth(context, AppBuildInfo.label, versionStyle);
+        final inline = constraints.maxWidth >= needed;
+        final copyIcon = Icon(
+          LucideIcons.copy,
+          size: mobile ? 16 : 15,
+          color: classic ? palette.muted : scheme.onSurfaceVariant,
+        );
+        final rows = <Widget>[
+          _InfoRow(
+            icon: LucideIcons.badge_check,
+            title: '当前版本',
+            subtitle: inline ? null : AppBuildInfo.label,
+            trailing: inline
+                ? Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        AppBuildInfo.label,
+                        style: TextStyle(fontSize: 13, color: muted),
+                      ),
+                      SizedBox(width: mobile ? 8 : 6),
+                      copyIcon,
+                    ],
+                  )
+                : copyIcon,
+            onTap: () => AboutPage._copyVersion(context),
+          ),
+          _InfoRow(
+            icon: LucideIcons.square_arrow_out_up_right,
+            title: '检查更新',
+            subtitle: '前往 GitHub 发布页查看新版本',
+            onTap: () => _launchExternalUrl(
+              context,
+              'https://github.com/ch6vip/novel-sound/releases',
+            ),
+          ),
+          _InfoRow(
+            icon: LucideIcons.scale,
+            title: '开源许可',
+            subtitle: 'GPL-3.0 与第三方组件许可',
+            onTap: () => showLicensePage(
+              context: context,
+              applicationName: '什锦铺',
+              applicationVersion: AboutPage.versionText,
+              applicationLegalese:
+                  '什锦铺基于 GPL-3.0 协议开源，第三方组件遵循其各自的许可协议。'
+                  'Wenku8 Flutter 界面来源与许可文本见 assets/licenses/wenku8。',
+            ),
+          ),
+          _InfoRow(
+            icon: LucideIcons.code_xml,
+            title: '源代码',
+            subtitle: 'github.com/ch6vip/novel-sound',
+            onTap: () => _launchExternalUrl(
+              context,
+              'https://github.com/ch6vip/novel-sound',
+            ),
+          ),
+          _InfoRow(
+            icon: LucideIcons.message_square,
+            title: '问题反馈',
+            subtitle: '前往 GitHub Issues 提交',
+            onTap: () => _launchExternalUrl(
+              context,
+              'https://github.com/ch6vip/novel-sound/issues',
+            ),
+          ),
+        ];
+        if (classic) return SettingsGroupCard(children: rows);
+        if (mobile) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var index = 0; index < rows.length; index++) ...[
+                if (index > 0)
+                  Divider(height: 0, thickness: 0, color: palette.line),
+                rows[index],
+              ],
+            ],
+          );
         }
-        tabs.add(RankTab(name: name, algo: algo, subCategories: subs));
-      }
-    }
-    final categories = <RankCategory>[];
-    final rawCategories = map['categories'];
-    if (rawCategories is List) {
-      for (final entry in rawCategories) {
-        if (entry is! Map) continue;
-        final name = entry['name'];
-        if (name is! String || name.isEmpty) continue;
-        categories.add(
-          RankCategory(
-            name: name,
-            id: entry['id'] is int ? entry['id'] as int : 0,
+        return ContentPanel(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: rows,
           ),
         );
-      }
-    }
-    if (tabs.isEmpty && rankId.isEmpty) return null;
-    return RankCatalog(
-      rankId: rankId,
-      tabs: List.unmodifiable(tabs),
-      categories: List.unmodifiable(categories),
+      },
     );
   }
+}
 
-  /// Pulls the catalogue out of a novel homepage payload.
-  ///
-  /// The upstream ships it inside a rank card: the card's `cell_id_str` is the
-  /// rank list id and `rank_with_category_data` holds `rank_algo_list` (the
-  /// ranks) plus `sub_info_list` (their categories). The card can be nested
-  /// anywhere in the page, so the tree is searched for the first map carrying
-  /// `rank_with_category_data`.
-  static RankCatalog fromHomepagePayload(Map<String, dynamic> payload) {
-    final card = _findRankCard(payload, 0);
-    if (card == null) return empty;
-    final data = card['rank_with_category_data'];
-    if (data is! Map) return empty;
-    final tabs = <RankTab>[];
-    final rawTabs = data['rank_algo_list'];
-    if (rawTabs is List) {
-      for (final entry in rawTabs) {
-        if (entry is! Map) continue;
-        final name = _string(entry['rank_name']);
-        final algo = _int(entry['rank_algo'], fallback: -1);
-        if (name.isEmpty || algo < 0) continue;
-        tabs.add(RankTab(name: name, algo: algo));
-      }
-    }
-    final categories = <RankCategory>[];
-    final rawCats = data['sub_info_list'];
-    if (rawCats is List) {
-      for (final entry in rawCats) {
-        if (entry is! Map) continue;
-        final name = _string(entry['info_name']);
-        if (name.isEmpty) continue;
-        categories.add(
-          RankCategory(name: name, id: _int(entry['info_id'], fallback: 0)),
-        );
-      }
-    }
-    final rankId = _string(
-      card['cell_id_str'],
-    ).ifEmpty(_string(card['cell_id']));
-    if (tabs.isEmpty && rankId.isEmpty) return empty;
-    return RankCatalog(
-      rankId: rankId,
-      tabs: List.unmodifiable(tabs),
-      categories: List.unmodifiable(categories),
-    );
-  }
+/// Information row: leading icon, title/subtitle and an optional trailing
+/// value. The whole row is the tap target.
+///
+/// Classic renders the pre-#291 `SettingsRow` (soft icon tile, 38dp square);
+/// archive keeps the Wenku8 inline row.
+class _InfoRow extends StatelessWidget {
+  const _InfoRow({
+    required this.icon,
+    required this.title,
+    this.subtitle,
+    this.trailing,
+    this.onTap,
+  });
 
-  /// Reads the rank entries payload.
-  static RankBoard parsePage(Map<String, dynamic> payload, {int startAt = 1}) {
-    final code = payload['code'];
-    if (code != null && code != 0 && code != 200) return RankBoard.empty;
-    final data = payload['data'];
-    if (data is! Map) return RankBoard.empty;
-    final cellView = data['cell_view'];
-    if (cellView is! Map) return RankBoard.empty;
-    final cells = cellView['cell_data'];
-    if (cells is! List) return RankBoard.empty;
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+  final Widget? trailing;
+  final VoidCallback? onTap;
 
-    final entries = <RankEntry>[];
-    final seenIds = <String>{};
-    void addBook(Map<String, dynamic> book) {
-      final entry = _entry(book, startAt + entries.length);
-      if (entry == null) return;
-      // A group cell can carry both an inline work and nested cells; keep the
-      // first occurrence of every work instead of duplicating it. Some cells
-      // have no book_id, so the title backs the key up.
-      final key = entry.id.isEmpty ? 't:${entry.title}' : entry.id;
-      if (!seenIds.add(key)) return;
-      entries.add(entry);
-    }
-
-    void addVideo(Map<String, dynamic> videoCell) {
-      final entry = _videoEntry(videoCell, startAt + entries.length);
-      if (entry == null) return;
-      final key = entry.id.isEmpty ? 't:${entry.title}' : entry.id;
-      if (!seenIds.add(key)) return;
-      entries.add(entry);
-    }
-
-    for (final cell in cells) {
-      if (cell is! Map) continue;
-      // The board's cells are GROUP cells (月榜 / 男生榜 / …) whose own
-      // `cell_data` holds the ranked works one level down. A work may also
-      // arrive directly under the group, so try both shapes for every cell.
+  @override
+  Widget build(BuildContext context) {
+    final classic = AppUiScope.isClassic(context);
+    if (classic ||#ell.
       final book = _firstBook(cell);
       if (book != null) {
         addBook(book);
