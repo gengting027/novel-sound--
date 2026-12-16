@@ -343,14 +343,7 @@ class HomeNotifier extends Notifier<HomeState> {
     // shows the same feed under 「推荐」 (用户截图与 ap3.xml 的兜底名都如此).
     '视频': 'video',
   };
-  static const tabTypes = {
-    '小说': 2,
-    '短剧': 8,
-    '漫剧': 24,
-    '漫画': 9,
-    '听书': 5,
-    '视频': 16,
-  };
+  static const tabTypes = {'小说': 2, '短剧': 8, '漫剧': 24, '听书': 5, '视频': 16};
 
   /// 服务端 `tab_type`（官方 `BookstoreTabType`）→ 卡片种类。
   ///
@@ -719,11 +712,6 @@ class HomeNotifier extends Notifier<HomeState> {
         return;
       }
       // 请求失败也是「没落地」：下次进入要重试，而不是拿着快照当已加载。
-      AppLog.w(
-        'home',
-        '首页加载失败 tab=$tabIndex type=${error.runtimeType} '
-            'code=${error is ApiException ? error.upstreamCode : null}',
-      );
       feed.stale = true;
       feed.pagination = HomePaginationFailed(
         userFacingError(error),
@@ -962,9 +950,7 @@ class HomeNotifier extends Notifier<HomeState> {
           if (!hasPayload) break;
 
           final filteredEmpty =
-              usesLocalTabs &&
-              (kind == 'video' || kind == 'manga') &&
-              items.isEmpty;
+              kind == 'video' && usesLocalTabs && items.isEmpty;
           if (filteredEmpty &&
               canAdvance &&
               checkedPages < _maxFilteredVideoPages) {
@@ -1019,9 +1005,8 @@ class HomeNotifier extends Notifier<HomeState> {
             'next=${progress.nextOffset} hasMore=${progress.hasMore}',
       );
     }
-    final cursorAfterFailure =
-        (kind == 'audio' || kind == 'manga') && progress.hasCursor;
-    if (items.isEmpty && loaderFailure != null && !cursorAfterFailure) {
+    final audioCursorAfterFailure = searchName == '听书' && progress.hasCursor;
+    if (items.isEmpty && loaderFailure != null && !audioCursorAfterFailure) {
       throw loaderFailure;
     }
     return _FetchedFeed(
@@ -1301,9 +1286,7 @@ class HomeNotifier extends Notifier<HomeState> {
           final nextOffset = page.nextOffset;
           final canAdvance = nextOffset != null && nextOffset > offset;
           final filteredEmpty =
-              usesLocalTabs &&
-              (kind == 'video' || kind == 'manga') &&
-              items.isEmpty;
+              kind == 'video' && usesLocalTabs && items.isEmpty;
           if (filteredEmpty &&
               canAdvance &&
               checkedPages < _maxFilteredVideoPages) {
@@ -1365,9 +1348,8 @@ class HomeNotifier extends Notifier<HomeState> {
             'next=${progress.nextOffset} hasMore=${progress.hasMore}',
       );
     }
-    final cursorAfterFailure =
-        (kind == 'audio' || kind == 'manga') && progress.hasCursor;
-    if (items.isEmpty && loaderFailure != null && !cursorAfterFailure) {
+    final audioCursorAfterFailure = searchName == '听书' && progress.hasCursor;
+    if (items.isEmpty && loaderFailure != null && !audioCursorAfterFailure) {
       throw loaderFailure;
     }
     return _FetchedFeed(
@@ -1570,11 +1552,6 @@ class HomeNotifier extends Notifier<HomeState> {
   }
 
   List<MediaItem> _forceKind(List<MediaItem> items, String kind) {
-    if (kind == 'manga' && usesLocalTabs) {
-      return items
-          .where((item) => item.kind == 'manga')
-          .toList(growable: false);
-    }
     // copyWith rather than a hand-written rebuild: rebuilding by hand dropped
     // the cover badge (and would drop any future field) on every home tab.
     //
